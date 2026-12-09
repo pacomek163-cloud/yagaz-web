@@ -41,6 +41,7 @@
   #app { display: flex; min-height: 100vh; }
   nav { width: 230px; background: var(--nuit); color: #fff; padding: 20px 12px; position: sticky; top: 0; height: 100vh; overflow-y: auto; flex-shrink: 0; }
   nav .logo { color: #fff; padding: 0 10px 18px; font-size: 22px; }
+  nav svg { flex-shrink: 0; opacity: .9; }
   nav button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: none; border: 0; color: #D6DEEA; padding: 10px 12px; border-radius: 10px; cursor: pointer; }
   nav button:hover { background: rgba(255,255,255,.07); }
   nav button.on { background: var(--flamme-fonce); color: #fff; }
@@ -190,6 +191,13 @@ const ERREURS = {
   parametre_inconnu: 'Paramètre inconnu.',
   valeur_invalide: 'Valeur refusée : vérifiez les nombres (zones, délais, quantités).',
   'Invalid login credentials': 'Numéro ou mot de passe incorrect.',
+  acces_refuse: 'Votre accès ne permet pas cette action. Demandez au responsable de l\'équipe.',
+  droits_requis: 'Cochez au moins un accès.',
+  dernier_responsable: 'Il doit rester au moins un responsable de l\'équipe.',
+  compte_introuvable: 'Aucun compte YaGaz avec ce numéro.',
+  numero_deja_inscrit: 'Ce numéro a déjà un compte.',
+  numero_invalide: 'Numéro invalide (10 chiffres).',
+  nom_requis: 'Indiquez le nom du collaborateur.',
 };
 function msgErreur(e) {
   const m = e?.message || String(e);
@@ -258,24 +266,55 @@ let onglet = location.hash.replace('#', '') || 'tableau';
 const etat = { cmdFiltre: 'actives', cmdCherche: '', btqFiltre: 'toutes', btqCherche: '', btqCarte: false, sigFiltre: 'open', cliCherche: '' };
 let compteurs = {};
 
+// Icônes au trait (24 × 24)
+const ICONES = {
+  tableau: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+  commandes: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+  boutiques: '<path d="M4 10v10h16V10"/><path d="M3 10l2-6h14l2 6z"/><path d="M10 20v-5h4v5"/>',
+  validations: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2.2"/><path d="M5.8 16c.7-1.6 1.8-2.4 3.2-2.4s2.5.8 3.2 2.4M15 10h3M15 13.5h3"/>',
+  signalements: '<path d="M12 3.5 21.5 20h-19z"/><path d="M12 10v4.5M12 17.2v.3"/>',
+  finances: '<path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a1 1 0 0 1-1-1z"/><path d="M4 7l11-3v3"/><circle cx="16" cy="13.5" r="1.2"/>',
+  paiements: '<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 9.5h19M6 15h4"/>',
+  clients: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.3-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.8a3.3 3.3 0 0 1 0 6.4M18.5 14.8c1.6.8 2.6 2.5 3 5.2"/>',
+  parametres: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+  equipe: '<path d="M12 3l8 3v6c0 4.8-3.4 7.9-8 9-4.6-1.1-8-4.2-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+  sortie: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 8l-4 4 4 4M6 12h10"/>',
+};
+const icone = (k) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONES[k] || ''}</svg>`;
+
+// [onglet, titre, droit nécessaire (null = tout membre de l'équipe)]
 const ONGLETS = [
-  ['tableau', '📊', 'Tableau de bord'],
-  ['commandes', '🔥', 'Commandes'],
-  ['boutiques', '🏪', 'Boutiques'],
-  ['validations', '🪪', 'Validations'],
-  ['signalements', '⚠️', 'Signalements'],
-  ['finances', '💰', 'Finances'],
-  ['paiements', '📱', 'Moyens de paiement'],
-  ['clients', '👥', 'Clients'],
-  ['parametres', '⚙️', 'Paramètres'],
+  ['tableau', 'Tableau de bord', null],
+  ['commandes', 'Commandes', 'commandes'],
+  ['boutiques', 'Boutiques', 'boutiques'],
+  ['validations', 'Validations', 'validations'],
+  ['signalements', 'Signalements', 'signalements'],
+  ['finances', 'Finances', 'finances'],
+  ['paiements', 'Moyens de paiement', 'paiements'],
+  ['clients', 'Clients', 'clients'],
+  ['parametres', 'Paramètres', 'parametres'],
+  ['equipe', 'Équipe', 'equipe'],
 ];
+const DROITS = [
+  ['commandes', 'Commandes', 'voir et annuler les commandes'],
+  ['boutiques', 'Boutiques', 'suspendre, réactiver, mot de passe des revendeurs'],
+  ['validations', 'Validations', 'ouvrir les dossiers (CNI) et valider les boutiques'],
+  ['signalements', 'Signalements', 'traiter les plaintes des clients'],
+  ['finances', 'Finances', 'créditer les recharges, ajuster les soldes'],
+  ['paiements', 'Moyens de paiement', 'numéros, QR codes, liens'],
+  ['clients', 'Clients', 'voir les clients, mot de passe provisoire'],
+  ['parametres', 'Paramètres', 'prix, frais, commission, zones'],
+  ['equipe', 'Équipe', 'ajouter des collaborateurs et régler leurs accès (responsable)'],
+];
+let mesDroits = [];
+const peut = (d) => !d || mesDroits.includes(d);
 
 function menu() {
   const badges = { validations: compteurs.pending, signalements: compteurs.open_reports, finances: compteurs.pending_recharges, commandes: compteurs.searching_now };
   $('nav').innerHTML = `<div class="logo">Ya<span style="color:var(--flamme)">Gaz</span> Admin</div>` +
-    ONGLETS.map(([id, ic, nom]) => `<button class="${id === onglet ? 'on' : ''}" onclick="aller('${id}')"><span>${ic}</span>${nom}${badges[id] ? `<span class="badge">${badges[id]}</span>` : ''}</button>`).join('') +
+    ONGLETS.filter(([, , d]) => peut(d)).map(([id, nom]) => `<button class="${id === onglet ? 'on' : ''}" onclick="aller('${id}')">${icone(id)}${nom}${badges[id] ? `<span class="badge">${badges[id]}</span>` : ''}</button>`).join('') +
     `<div class="me">Connecté : ${esc(moi?.full_name || '')}<br>${esc(moi?.phone || '')}<br><br><button class="btn sec petit" onclick="deconnexion()">Se déconnecter</button></div>` +
-    `<button class="mobile-only" onclick="deconnexion()">↩ Déconnexion</button>`;
+    `<button class="mobile-only" onclick="deconnexion()">${icone('sortie')}Déconnexion</button>`;
 }
 function aller(id) { onglet = id; location.hash = id; fermerPanneau(); afficher(); }
 window.addEventListener('hashchange', () => { const h = location.hash.replace('#', ''); if (h && h !== onglet) aller(h); });
@@ -285,6 +324,8 @@ async function afficher() {
   const main = $('main');
   if (!main.innerHTML) main.innerHTML = '<div class="charge">Chargement…</div>';
   try {
+    const o = ONGLETS.find(([id]) => id === onglet);
+    if (!o || !peut(o[2])) onglet = 'tableau';
     const vue = VUES[onglet] || VUES.tableau;
     await vue(main);
   } catch (e) {
@@ -400,7 +441,7 @@ async function detailCommande(i) {
   const o = window._cmds[i];
   const offres = await q(sb.from('order_offers').select('status, distance_m, wave, created_at, responded_at, depots(name)').eq('order_id', o.id).order('created_at'));
   const etapes = [['Créée', o.created_at], ['Acceptée', o.accepted_at], ['Prête', o.ready_at], ['En route', o.en_route_at], ['Livrée', o.delivered_at], ['Annulée', o.cancelled_at]].filter((x) => x[1]);
-  const OFF = { pending: 'en attente', accepted: '✅ acceptée', declined: 'refusée', closed: 'fermée', missed: 'pas de réponse', cancelled: 'annulée après acceptation' };
+  const OFF = { pending: 'en attente', accepted: 'acceptée', declined: 'refusée', closed: 'fermée', missed: 'pas de réponse', cancelled: 'annulée après acceptation' };
   const p = panneau(`
     <h2>${esc(o.bottle)} × ${o.quantity} · ${o.mode === 'livraison' ? 'livraison' : 'retrait'}</h2>
     <div>${statut(o.status)} <span class="sous">n° ${esc(o.id.slice(0, 8))}</span></div>
@@ -421,7 +462,7 @@ async function detailCommande(i) {
     ${etapes.map(([l, t]) => `<div class="ligne"><span>${l}</span><span>${dt(t)}</span></div>`).join('')}
     <h3 style="margin-top:16px">Boutiques alertées (${offres.length})</h3>
     ${offres.map((f) => `<div class="ligne"><span>${esc(f.depots?.name || '?')} · ${(f.distance_m / 1000).toFixed(1).replace('.', ',')} km · zone ${f.wave}</span><span>${OFF[f.status] || f.status}</span></div>`).join('') || '<p class="sous">Aucune boutique alertée.</p>'}
-    ${ACTIFS.includes(o.status) ? `<div class="actions"><button class="btn rouge" onclick="annulerCommande('${o.id}')">Annuler cette commande</button></div>` : ''}`);
+    ${ACTIFS.includes(o.status) && peut('commandes') ? `<div class="actions"><button class="btn rouge" onclick="annulerCommande('${o.id}')">Annuler cette commande</button></div>` : ''}`);
   const cl = point(o.client_location), dp = point(o.depots?.location);
   carte(p.querySelector('#cmdMap'), [cl && { ...cl, label: 'Client', color: '#0B2545' }, dp && { ...dp, label: o.depots?.name, color: '#C2410C' }]);
 }
@@ -502,16 +543,16 @@ async function detailBoutique(i, liste = window._btq) {
     <div class="ligne"><span>Priorité</span><span>niveau ${d.priority_level}</span></div>
     <div class="ligne"><span>Solde du compte</span><b>${fcfa(d.profiles?.wallet_balance)}</b></div>
     <h3 style="margin-top:16px">Dossier ${d.kyc_submitted_at ? '(envoyé le ' + dt(d.kyc_submitted_at) + ')' : '(pas encore envoyé)'}</h3>
-    <div id="dossier"><div class="charge">Chargement des photos…</div></div>
+    <div id="dossier">${peut('validations') || peut('boutiques') ? '<div class="charge">Chargement des photos…</div>' : '<p class="sous">Accès aux photos réservé aux droits « Validations » ou « Boutiques ».</p>'}</div>
     <div class="actions">
-      ${!d.is_verified ? `<button class="btn vert" ${complet ? '' : 'disabled title="Dossier incomplet"'} onclick="validerBoutique('${d.id}')">${d.suspended_at ? 'Réactiver' : 'Valider la boutique'}</button>` : ''}
-      ${d.is_verified ? `<button class="btn rouge" onclick="suspendreBoutique('${d.id}', '${esc(String(d.name).replace(/['"\\]/g, ''))}')">Suspendre</button>` : ''}
-      <button class="btn sec" onclick="ajusterSolde('${d.id}')">Ajuster le solde</button>
-      <button class="btn sec" onclick="motDePasse('${d.owner_id}', '${esc(String(d.profiles?.full_name || 'ce revendeur').replace(/['"\\]/g, ''))}')">Mot de passe provisoire</button>
+      ${!d.is_verified && peut(d.suspended_at ? 'boutiques' : 'validations') ? `<button class="btn vert" ${complet ? '' : 'disabled title="Dossier incomplet"'} onclick="validerBoutique('${d.id}')">${d.suspended_at ? 'Réactiver' : 'Valider la boutique'}</button>` : ''}
+      ${d.is_verified && peut('boutiques') ? `<button class="btn rouge" onclick="suspendreBoutique('${d.id}', '${esc(String(d.name).replace(/['"\\]/g, ''))}')">Suspendre</button>` : ''}
+      ${peut('finances') ? `<button class="btn sec" onclick="ajusterSolde('${d.id}')">Ajuster le solde</button>` : ''}
+      ${peut('boutiques') ? `<button class="btn sec" onclick="motDePasse('${d.owner_id}', '${esc(String(d.profiles?.full_name || 'ce revendeur').replace(/['"\\]/g, ''))}')">Mot de passe provisoire</button>` : ''}
     </div>`);
   const pt = point(d.location);
   carte(p.querySelector('#btqDetMap'), [pt && { ...pt, label: esc(d.name) }], 16);
-  p.querySelector('#dossier').innerHTML = await photosDossier(d);
+  if (peut('validations') || peut('boutiques')) p.querySelector('#dossier').innerHTML = await photosDossier(d);
 }
 async function validerBoutique(id) { await act(() => rpc('admin_verify_depot', { p_depot: id, p_verified: true }), 'Boutique validée'); fermerPanneau(); }
 async function suspendreBoutique(id, nom) {
@@ -542,7 +583,7 @@ VUES.validations = async (main) => {
   main.innerHTML = `
     <div class="titre"><h1>Validations</h1><span class="sous">${rows.length} boutique(s) non validée(s)</span></div>
     <div class="carte" style="margin-bottom:14px">Avant de valider : le point sur la carte est-il sur la boutique ? La CNI est-elle lisible ? Le selfie correspond-il à la photo de la CNI ? La photo montre-t-elle une vraie boutique de gaz ? Au démarrage, appelez ou passez voir la boutique.</div>
-    ${rows.length ? '' : '<div class="carte vide">Rien à valider 🎉</div>'}
+    ${rows.length ? '' : '<div class="carte vide">Rien à valider pour le moment.</div>'}
     <div id="valListe"></div>`;
   const liste = $('valListe');
   for (let i = 0; i < rows.length; i++) {
@@ -759,6 +800,92 @@ VUES.parametres = async (main) => {
   };
 };
 
+// ---------- 10. Équipe ----------
+VUES.equipe = async (main) => {
+  const [membres, droits] = await Promise.all([
+    q(sb.from('profiles').select('id, full_name, phone, created_at').eq('role', 'admin').order('created_at')),
+    q(sb.from('staff_permissions').select('user_id, permissions, created_at')),
+  ]);
+  const parId = Object.fromEntries(droits.map((d) => [d.user_id, d]));
+  window._equipe = membres.map((m) => ({ ...m, permissions: parId[m.id]?.permissions || [] }));
+  const nom = (k) => (DROITS.find(([id]) => id === k) || [k, k])[1];
+  main.innerHTML = `
+    <div class="titre"><h1>Équipe</h1><span class="sous">${membres.length} membre(s)</span><span class="esp"></span><button class="btn" onclick="ajouterMembre()">Ajouter un collaborateur</button></div>
+    <div class="carte" style="margin-bottom:14px">Chaque collaborateur se connecte ici avec son propre numéro et mot de passe. Il voit le tableau de bord et seulement les onglets de ses accès. Toutes les actions sont vérifiées par la base de données, pas seulement par le site.</div>
+    <div class="table"><table>
+      <thead><tr><th>Nom</th><th>Numéro</th><th>Accès</th><th></th></tr></thead>
+      <tbody>${window._equipe.map((m, i) => `<tr>
+        <td><b>${esc(m.full_name || '—')}</b>${m.id === moi.id ? '<span class="sous">vous</span>' : ''}</td>
+        <td>${tel(m.phone)}</td>
+        <td>${m.permissions.includes('equipe') ? '<span class="st ok">Responsable</span> ' : ''}${m.permissions.filter((k) => k !== 'equipe').map((k) => `<span class="st">${esc(nom(k))}</span>`).join(' ') || '<span class="sous">aucun</span>'}</td>
+        <td><button class="btn sec petit" onclick="modifierMembre(${i})">Modifier</button></td></tr>`).join('')}</tbody>
+    </table></div>`;
+};
+function casesDroits(actuels = []) {
+  return `<div style="margin:8px 0">${DROITS.map(([k, l, aide]) => `
+    <label style="display:flex;gap:10px;align-items:flex-start;color:var(--nuit);font-size:15px;margin:10px 0;cursor:pointer">
+      <input type="checkbox" class="droit" value="${k}" ${actuels.includes(k) ? 'checked' : ''} style="width:auto;margin-top:3px">
+      <span><b>${l}</b><span class="sous" style="display:block">${aide}</span></span></label>`).join('')}</div>`;
+}
+const droitsCoches = () => [...document.querySelectorAll('#panneau .droit:checked')].map((c) => c.value);
+function ajouterMembre() {
+  const p = panneau(`
+    <h2>Ajouter un collaborateur</h2>
+    <p class="sous">S'il a déjà un compte YaGaz (client ou revendeur), seul le numéro suffit. Sinon, son compte est créé avec le mot de passe provisoire : donnez-le-lui de vive voix.</p>
+    <label>Nom complet</label><input id="eqNom" autocomplete="off">
+    <label>Numéro de téléphone</label><input id="eqTel" type="tel" autocomplete="off">
+    <label>Mot de passe provisoire (6 caractères minimum)</label><input id="eqPass" autocomplete="new-password">
+    <h3 style="margin-top:18px">Accès</h3>
+    ${casesDroits(['commandes'])}
+    <div class="actions"><button class="btn" id="eqSave">Ajouter</button></div>`);
+  p.querySelector('#eqSave').onclick = async () => {
+    const phone = normalizePhone($('eqTel').value);
+    if (!phone) return toast('Numéro invalide (10 chiffres).', true);
+    const permissions = droitsCoches();
+    if (!permissions.length) return toast('Cochez au moins un accès.', true);
+    $('eqSave').disabled = true;
+    try {
+      const { data, error } = await sb.functions.invoke('equipe', {
+        body: { full_name: $('eqNom').value.trim(), phone, password: $('eqPass').value, permissions },
+      });
+      if (error) {
+        let code = error.message;
+        try { code = (await error.context.json()).error || code; } catch (_) {}
+        throw new Error(code);
+      }
+      toast(data.created ? 'Compte créé et accès donné' : 'Accès donné au compte existant');
+      fermerPanneau(); afficher();
+    } catch (e) { toast(msgErreur(e), true); $('eqSave').disabled = false; }
+  };
+}
+function modifierMembre(i) {
+  const m = window._equipe[i];
+  const p = panneau(`
+    <h2>${esc(m.full_name || 'Membre')}</h2>
+    <div class="sous">${tel(m.phone)}</div>
+    <h3 style="margin-top:16px">Accès</h3>
+    ${casesDroits(m.permissions)}
+    <div class="actions">
+      <button class="btn" id="eqMaj">Enregistrer</button>
+      <button class="btn sec" onclick="motDePasse('${m.id}', '${esc(String(m.full_name || 'ce membre').replace(/['"\\]/g, ''))}')">Mot de passe provisoire</button>
+      ${m.id !== moi.id ? '<button class="btn rouge" id="eqRetirer">Retirer de l\'équipe</button>' : ''}
+    </div>
+    <p class="sous">Retirer de l'équipe : la personne garde son compte YaGaz (client ou revendeur) mais n'a plus accès à l'administration.</p>`);
+  p.querySelector('#eqMaj').onclick = async () => {
+    const d = droitsCoches();
+    if (!d.length) return toast('Cochez au moins un accès, ou utilisez « Retirer de l\'équipe ».', true);
+    await act(() => rpc('admin_set_staff', { p_user: m.id, p_perms: d }), 'Accès mis à jour');
+    if (m.id === moi.id) { mesDroits = d; menu(); }
+    fermerPanneau();
+  };
+  const r = p.querySelector('#eqRetirer');
+  if (r) r.onclick = async () => {
+    if (!confirm(`Retirer ${m.full_name || 'ce membre'} de l'équipe ?`)) return;
+    await act(() => rpc('admin_set_staff', { p_user: m.id, p_perms: [] }), 'Retiré de l\'équipe');
+    fermerPanneau();
+  };
+}
+
 // =====================================================================
 // Connexion
 // =====================================================================
@@ -794,6 +921,8 @@ async function demarrer() {
     return;
   }
   moi = p;
+  const { data: sp } = await sb.from('staff_permissions').select('permissions').eq('user_id', p.id).maybeSingle();
+  mesDroits = sp?.permissions || [];
   $('login').classList.add('hidden'); $('app').classList.remove('hidden');
   await afficher();
   // temps réel : nouvelles commandes, changements d'état
