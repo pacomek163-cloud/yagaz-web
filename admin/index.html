@@ -411,7 +411,7 @@ VUES.tableau = async (main) => {
 };
 
 // ---------- 2. Commandes ----------
-const CMD_COLS = 'id, created_at, status, bottle, quantity, mode, total, commission, delivery_fee, gas_price, payment_method, quartier, address_text, instructions, client_commune, client_location, cancel_reason, cancelled_by, accepted_at, ready_at, en_route_at, delivered_at, cancelled_at, distance_m, search_radius_m, whole_commune, depots_alerted, depot_id, client_id, depots(name, phone, location), profiles(full_name, phone)';
+const CMD_COLS = 'id, created_at, status, bottle, quantity, mode, total, commission, delivery_fee, gas_price, payment_method, quartier, address_text, instructions, client_commune, client_location, cancel_reason, cancelled_by, accepted_at, ready_at, en_route_at, delivered_at, cancelled_at, distance_m, search_radius_m, whole_commune, depots_alerted, depot_id, client_id, depots!orders_depot_id_fkey(name, phone, location), profiles!orders_client_id_fkey(full_name, phone)';
 VUES.commandes = async (main) => {
   let req = sb.from('orders').select(CMD_COLS).order('created_at', { ascending: false }).limit(300);
   if (etat.cmdFiltre === 'actives') req = req.in('status', ACTIFS);
@@ -439,7 +439,7 @@ VUES.commandes = async (main) => {
 };
 async function detailCommande(i) {
   const o = window._cmds[i];
-  const offres = await q(sb.from('order_offers').select('status, distance_m, wave, created_at, responded_at, depots(name)').eq('order_id', o.id).order('created_at'));
+  const offres = await q(sb.from('order_offers').select('status, distance_m, wave, created_at, responded_at, depots!order_offers_depot_id_fkey(name)').eq('order_id', o.id).order('created_at'));
   const etapes = [['Créée', o.created_at], ['Acceptée', o.accepted_at], ['Prête', o.ready_at], ['En route', o.en_route_at], ['Livrée', o.delivered_at], ['Annulée', o.cancelled_at]].filter((x) => x[1]);
   const OFF = { pending: 'en attente', accepted: 'acceptée', declined: 'refusée', closed: 'fermée', missed: 'pas de réponse', cancelled: 'annulée après acceptation' };
   const p = panneau(`
@@ -474,7 +474,7 @@ async function annulerCommande(id) {
 }
 
 // ---------- 3. Boutiques ----------
-const BTQ_COLS = 'id, name, commune, quartier, address, phone, location, is_open, is_verified, suspended_at, suspended_reason, stock_b6, stock_b12, stock_b28, rating_avg, rating_count, deliveries_count, offers_received, offers_accepted, priority_level, created_at, kyc_submitted_at, kyc_cni_recto, kyc_cni_verso, kyc_selfie, kyc_shop, courier_name, courier_photo, owner_id, profiles(full_name, phone, wallet_balance)';
+const BTQ_COLS = 'id, name, commune, quartier, address, phone, location, is_open, is_verified, suspended_at, suspended_reason, stock_b6, stock_b12, stock_b28, rating_avg, rating_count, deliveries_count, offers_received, offers_accepted, priority_level, created_at, kyc_submitted_at, kyc_cni_recto, kyc_cni_verso, kyc_selfie, kyc_shop, courier_name, courier_photo, owner_id, profiles!depots_owner_id_fkey(full_name, phone, wallet_balance)';
 VUES.boutiques = async (main) => {
   let rows = (await q(sb.from('depots').select(BTQ_COLS).order('created_at', { ascending: false }))).filter((d) => d.owner_id !== TEST_OWNER);
   const F = {
@@ -607,7 +607,7 @@ VUES.validations = async (main) => {
 
 // ---------- 5. Signalements ----------
 VUES.signalements = async (main) => {
-  let req = sb.from('reports').select('id, reason, details, status, created_at, closed_at, order_id, depot_id, depots(name, phone), profiles(full_name, phone)').order('created_at', { ascending: false }).limit(200);
+  let req = sb.from('reports').select('id, reason, details, status, created_at, closed_at, order_id, depot_id, depots!reports_depot_id_fkey(name, phone), profiles!reports_client_id_fkey(full_name, phone)').order('created_at', { ascending: false }).limit(200);
   if (etat.sigFiltre !== 'tous') req = req.eq('status', etat.sigFiltre);
   const rows = await q(req);
   const f = (id, l) => `<button class="chip ${etat.sigFiltre === id ? 'on' : ''}" onclick="etat.sigFiltre='${id}';afficher()">${l}</button>`;
@@ -635,8 +635,8 @@ async function ouvrirBoutique(id) {
 // ---------- 6. Finances ----------
 VUES.finances = async (main) => {
   const [rech, tx, comptes] = await Promise.all([
-    q(sb.from('recharge_requests').select('id, amount, wave_reference, payment_method, status, created_at, processed_at, owner_id, profiles(full_name, phone)').order('created_at', { ascending: false }).limit(100)),
-    q(sb.from('wallet_transactions').select('id, amount, kind, reference, created_at, order_id, depots(name), profiles(full_name)').order('created_at', { ascending: false }).limit(100)),
+    q(sb.from('recharge_requests').select('id, amount, wave_reference, payment_method, status, created_at, processed_at, owner_id, profiles!recharge_requests_owner_id_fkey(full_name, phone)').order('created_at', { ascending: false }).limit(100)),
+    q(sb.from('wallet_transactions').select('id, amount, kind, reference, created_at, order_id, depots!wallet_transactions_depot_id_fkey(name), profiles!wallet_transactions_owner_id_fkey(full_name)').order('created_at', { ascending: false }).limit(100)),
     q(sb.from('profiles').select('id, full_name, phone, wallet_balance').eq('role', 'revendeur').order('wallet_balance', { ascending: true })),
   ]);
   const attente = rech.filter((r) => r.status === 'pending');
@@ -743,7 +743,7 @@ function editerPaiement(i) {
 
 // ---------- 8. Clients ----------
 VUES.clients = async (main) => {
-  let rows = await q(sb.from('profiles').select('id, full_name, phone, created_at, orders(count)').eq('role', 'client').order('created_at', { ascending: false }).limit(500));
+  let rows = await q(sb.from('profiles').select('id, full_name, phone, created_at, orders!orders_client_id_fkey(count)').eq('role', 'client').order('created_at', { ascending: false }).limit(500));
   const c = etat.cliCherche.trim().toLowerCase();
   if (c) rows = rows.filter((x) => [x.full_name, x.phone].join(' ').toLowerCase().includes(c));
   window._cli = rows;
@@ -752,7 +752,7 @@ VUES.clients = async (main) => {
     <div class="filtres"><input placeholder="Chercher : nom ou numéro" value="${esc(etat.cliCherche)}" oninput="etat.cliCherche=this.value;clearTimeout(window._t);window._t=setTimeout(afficher,350)"></div>
     <div class="table"><table>
       <thead><tr><th>Nom</th><th>Numéro</th><th>Inscrit le</th><th>Commandes</th></tr></thead>
-      <tbody>${rows.map((x, i) => `<tr class="clic" onclick="detailClient(${i})"><td><b>${esc(x.full_name || '—')}</b></td><td>${esc(x.phone || '—')}</td><td>${jour(x.created_at)}</td><td>${nb(x.orders?.[0]?.count)}</td></tr>`).join('') || '<tr><td colspan="4" class="vide">Aucun client</td></tr>'}</tbody>
+      <tbody>${rows.map((x, i) => `<tr class="clic" onclick="detailClient(${i})"><td><b>${esc(x.full_name || '—')}</b></td><td>${esc(x.phone || '—')}</td><td>${jour(x.created_at)}</td><td>${nb((x.orders || x['orders!orders_client_id_fkey'])?.[0]?.count)}</td></tr>`).join('') || '<tr><td colspan="4" class="vide">Aucun client</td></tr>'}</tbody>
     </table></div>`;
 };
 async function detailClient(i) {
