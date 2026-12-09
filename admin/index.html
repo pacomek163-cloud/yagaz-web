@@ -638,48 +638,89 @@ async function ouvrirBoutique(id) {
 }
 
 // ---------- 6. Finances ----------
+etat.finPeriode = 'mois';
+etat.finVue = 'attente';
+function bornes(periode) {
+  const n = new Date();
+  if (periode === 'mois') return [new Date(n.getFullYear(), n.getMonth(), 1), null];
+  if (periode === 'precedent') return [new Date(n.getFullYear(), n.getMonth() - 1, 1), new Date(n.getFullYear(), n.getMonth(), 1)];
+  if (periode === 'annee') return [new Date(n.getFullYear(), 0, 1), null];
+  return [null, null];
+}
 VUES.finances = async (main) => {
-  const [rech, tx, comptes] = await Promise.all([
-    q(sb.from('recharge_requests').select('id, amount, wave_reference, payment_method, status, created_at, processed_at, owner_id, profiles!recharge_requests_owner_id_fkey(full_name, phone)').order('created_at', { ascending: false }).limit(100)),
-    q(sb.from('wallet_transactions').select('id, amount, kind, reference, created_at, order_id, depots!wallet_transactions_depot_id_fkey(name), profiles!wallet_transactions_owner_id_fkey(full_name)').order('created_at', { ascending: false }).limit(100)),
-    q(sb.from('profiles').select('id, full_name, phone, wallet_balance').eq('role', 'revendeur').order('wallet_balance', { ascending: true })),
+  const [de, a] = bornes(etat.finPeriode);
+  let rq = sb.from('recharge_requests').select('id, amount, wave_reference, payment_method, status, created_at, processed_at, owner_id, profiles!recharge_requests_owner_id_fkey(full_name, phone)').neq('owner_id', TEST_OWNER).order('created_at', { ascending: false }).limit(200);
+  let tq = sb.from('wallet_transactions').select('id, amount, kind, reference, created_at, order_id, owner_id, depots!wallet_transactions_depot_id_fkey(name), profiles!wallet_transactions_owner_id_fkey(full_name)').order('created_at', { ascending: false }).limit(200);
+  if (de) { rq = rq.gte('created_at', de.toISOString()); tq = tq.gte('created_at', de.toISOString()); }
+  if (a) { rq = rq.lt('created_at', a.toISOString()); tq = tq.lt('created_at', a.toISOString()); }
+  const [res, rech, txAll, attente, comptes] = await Promise.all([
+    rpc('admin_finance_summary', { p_from: de ? de.toISOString() : null, p_to: a ? a.toISOString() : null }),
+    q(rq.neq('status', 'pending')),
+    q(tq),
+    q(sb.from('recharge_requests').select('id, amount, wave_reference, payment_method, status, created_at, owner_id, profiles!recharge_requests_owner_id_fkey(full_name, phone)').eq('status', 'pending').neq('owner_id', TEST_OWNER).order('created_at')),
+    q(sb.from('profiles').select('id, full_name, phone, wallet_balance, role').neq('id', TEST_OWNER).in('role', ['revendeur', 'admin']).order('wallet_balance', { ascending: true })),
   ]);
-  const attente = rech.filter((r) => r.status === 'pending');
+  const tx = txAll.filter((t) => t.owner_id !== TEST_OWNER);
+  const soldes = comptes.filter((c) => c.role === 'revendeur' || c.wallet_balance);
   const KIND = { recharge: 'Recharge', commission: 'Commission', ajustement: 'Ajustement' };
+  const per = (id, l) => `<button class="chip ${etat.finPeriode === id ? 'on' : ''}" onclick="etat.finPeriode='${id}';afficher()">${l}</button>`;
+  const vue = (id, l) => `<button class="chip ${etat.finVue === id ? 'on' : ''}" onclick="etat.finVue='${id}';afficher()">${l}</button>`;
+  const LIB = { mois: 'ce mois-ci', precedent: 'le mois dernier', annee: 'cette année', tout: 'depuis le début' };
+  const moyens = Object.entries(res.par_moyen || {}).map(([m, v]) => `${esc(m)} : ${fcfa(v)}`).join(' · ');
+  const k = (titre, v, detail, cls = '', clic = '') => `<div class="carte kpi ${cls}" ${clic}><div class="l">${titre}</div><div class="v">${v}</div><div class="sous" style="margin-top:4px">${detail}</div></div>`;
+  let bloc = '';
+  if (etat.finVue === 'attente') {
+    bloc = `
+      <p class="sous" style="margin:0 0 10px">Vérifiez dans l'appli Wave / Orange Money que l'argent est bien arrivé avec cette référence, puis créditez.</p>
+      <div class="table"><table>
+        <thead><tr><th>Date</th><th>Revendeur</th><th>Montant</th><th>Moyen</th><th>Référence</th><th></th></tr></thead>
+        <tbody>${attente.map((r) => `<tr>
+          <td>${dt(r.created_at)}</td>
+          <td>${esc(r.profiles?.full_name || '—')}<span class="sous">${tel(r.profiles?.phone)}</span></td>
+          <td><b>${fcfa(r.amount)}</b></td>
+          <td>${esc(r.payment_method || 'Wave')}</td>
+          <td><code>${esc(r.wave_reference)}</code></td>
+          <td style="white-space:nowrap"><button class="btn vert petit" onclick="if(confirm('Créditer ${fcfa(r.amount)} ?')) act(() => rpc('admin_process_recharge', { p_request: ${r.id}, p_approve: true }), 'Recharge créditée')">Créditer</button>
+              <button class="btn sec petit" onclick="if(confirm('Refuser cette recharge ?')) act(() => rpc('admin_process_recharge', { p_request: ${r.id}, p_approve: false }), 'Recharge refusée')">Refuser</button></td></tr>`).join('') || '<tr><td colspan="6" class="vide">Aucune recharge en attente</td></tr>'}</tbody>
+      </table></div>`;
+  } else if (etat.finVue === 'recharges') {
+    bloc = `<div class="table"><table>
+        <thead><tr><th>Demandée le</th><th>Traitée le</th><th>Revendeur</th><th>Montant</th><th>Moyen · référence</th><th>État</th></tr></thead>
+        <tbody>${rech.map((r) => `<tr><td>${dt(r.created_at)}</td><td>${dt(r.processed_at)}</td><td>${esc(r.profiles?.full_name || '—')}</td><td><b>${fcfa(r.amount)}</b></td>
+          <td>${esc(r.payment_method || 'Wave')} · <code>${esc(r.wave_reference)}</code></td>
+          <td>${r.status === 'validated' ? '<span class="st ok">Créditée</span>' : '<span class="st ko">Refusée</span>'}</td></tr>`).join('') || `<tr><td colspan="6" class="vide">Aucune recharge ${LIB[etat.finPeriode]}</td></tr>`}</tbody>
+      </table></div>`;
+  } else if (etat.finVue === 'mouvements') {
+    bloc = `<p class="sous" style="margin:0 0 10px">Chaque entrée (+) ou sortie (−) des portefeuilles : recharges, commissions prélevées à la livraison, ajustements.</p>
+      <div class="table"><table>
+        <thead><tr><th>Date</th><th>Compte</th><th>Boutique</th><th>Type</th><th>Montant</th><th>Détail</th></tr></thead>
+        <tbody>${tx.map((t) => `<tr><td>${dt(t.created_at)}</td><td>${esc(t.profiles?.full_name || '—')}</td><td>${esc(t.depots?.name || '—')}</td>
+          <td>${KIND[t.kind] || esc(t.kind)}</td><td style="color:${t.amount < 0 ? 'var(--rouge)' : 'var(--vert)'};white-space:nowrap"><b>${t.amount > 0 ? '+' : ''}${fcfa(t.amount)}</b></td>
+          <td class="sous">${t.kind === 'commission' ? 'livraison' : esc(t.reference || '')}</td></tr>`).join('') || `<tr><td colspan="6" class="vide">Aucun mouvement ${LIB[etat.finPeriode]}</td></tr>`}</tbody>
+      </table></div>`;
+  } else {
+    bloc = `<p class="sous" style="margin:0 0 10px">Argent prépayé par chaque revendeur. En rouge : solde trop bas pour recevoir des commandes en livraison.</p>
+      <div class="table"><table>
+        <thead><tr><th>Compte</th><th>Numéro</th><th>Solde</th></tr></thead>
+        <tbody>${soldes.map((c) => `<tr><td>${esc(c.full_name || '—')}</td><td>${tel(c.phone)}</td><td style="color:${c.wallet_balance < 200 ? 'var(--rouge)' : 'inherit'}"><b>${fcfa(c.wallet_balance)}</b></td></tr>`).join('') || '<tr><td colspan="3" class="vide">Aucun revendeur</td></tr>'}</tbody>
+      </table></div>`;
+  }
   main.innerHTML = `
-    <div class="titre"><h1>Finances</h1></div>
-    <h3 style="margin-bottom:10px">Recharges à vérifier (${attente.length})</h3>
-    <div class="carte sous" style="margin-bottom:10px">Vérifiez dans votre appli Wave / Orange Money que l'argent est bien arrivé avec cette référence, puis validez.</div>
-    <div class="table" style="margin-bottom:22px"><table>
-      <thead><tr><th>Date</th><th>Revendeur</th><th>Montant</th><th>Moyen · référence</th><th></th></tr></thead>
-      <tbody>${attente.map((r) => `<tr>
-        <td>${dt(r.created_at)}</td>
-        <td>${esc(r.profiles?.full_name || '—')}<span class="sous">${tel(r.profiles?.phone)}</span></td>
-        <td><b>${fcfa(r.amount)}</b></td>
-        <td>${esc(r.payment_method || 'Wave')} · <code>${esc(r.wave_reference)}</code></td>
-        <td><button class="btn vert petit" onclick="if(confirm('Créditer ${fcfa(r.amount)} ?')) act(() => rpc('admin_process_recharge', { p_request: ${r.id}, p_approve: true }), 'Recharge créditée')">Créditer</button>
-            <button class="btn sec petit" onclick="if(confirm('Refuser cette recharge ?')) act(() => rpc('admin_process_recharge', { p_request: ${r.id}, p_approve: false }), 'Recharge refusée')">Refuser</button></td></tr>`).join('') || '<tr><td colspan="5" class="vide">Aucune recharge en attente</td></tr>'}</tbody>
-    </table></div>
-    <div class="deux">
-      <div>
-        <h3 style="margin-bottom:10px">Derniers mouvements des portefeuilles</h3>
-        <div class="table"><table>
-          <thead><tr><th>Date</th><th>Compte</th><th>Type</th><th>Montant</th><th>Détail</th></tr></thead>
-          <tbody>${tx.map((t) => `<tr><td>${dt(t.created_at)}</td><td>${esc(t.profiles?.full_name || '—')}<span class="sous">${esc(t.depots?.name || '')}</span></td>
-            <td>${KIND[t.kind] || esc(t.kind)}</td><td style="color:${t.amount < 0 ? 'var(--rouge)' : 'var(--vert)'}"><b>${t.amount > 0 ? '+' : ''}${fcfa(t.amount)}</b></td><td class="sous">${esc(t.reference || '')}</td></tr>`).join('') || '<tr><td colspan="5" class="vide">Aucun mouvement</td></tr>'}</tbody>
-        </table></div>
-      </div>
-      <div>
-        <h3 style="margin-bottom:10px">Soldes des revendeurs</h3>
-        <div class="table"><table>
-          <thead><tr><th>Compte</th><th>Solde</th></tr></thead>
-          <tbody>${comptes.map((c) => `<tr><td>${esc(c.full_name || '—')}<span class="sous">${tel(c.phone)}</span></td><td style="color:${c.wallet_balance < 200 ? 'var(--rouge)' : 'inherit'}"><b>${fcfa(c.wallet_balance)}</b></td></tr>`).join('')}</tbody>
-        </table></div>
-        <p class="sous">En rouge : solde trop bas pour recevoir des commandes en livraison.</p>
-        <h3 style="margin:16px 0 10px">Historique des recharges</h3>
-        <div class="table"><table><tbody>${rech.filter((r) => r.status !== 'pending').slice(0, 30).map((r) => `<tr><td>${dt(r.created_at)}</td><td>${esc(r.profiles?.full_name || '')}</td><td>${fcfa(r.amount)}</td><td>${r.status === 'validated' ? '<span class="st ok">Créditée</span>' : '<span class="st ko">Refusée</span>'}</td></tr>`).join('') || '<tr><td class="vide">—</td></tr>'}</tbody></table></div>
-      </div>
-    </div>`;
+    <div class="titre"><h1>Finances</h1><span class="esp"></span>
+      <div class="filtres" style="margin:0">${per('mois', 'Ce mois-ci')}${per('precedent', 'Mois dernier')}${per('annee', 'Cette année')}${per('tout', 'Tout')}</div></div>
+    <div class="grille">
+      ${k('Argent encaissé', fcfa(res.encaisse), `${nb(res.encaisse_nb)} recharge(s) créditée(s) ${LIB[etat.finPeriode]}${moyens ? '<br>' + moyens : ''}`)}
+      ${k('Commissions gagnées', fcfa(res.commissions), `${nb(res.commissions_nb)} livraison(s) ${LIB[etat.finPeriode]}`)}
+      ${k('Soldes des revendeurs', fcfa(res.soldes), 'argent prépayé, pas encore utilisé (aujourd\'hui)')}
+      ${k('Recharges à vérifier', fcfa(res.attente), `${nb(res.attente_nb)} demande(s) en attente`, res.attente_nb ? 'alerte' : '', `onclick="etat.finVue='attente';afficher()"`)}
+    </div>
+    <div class="carte sous" style="margin-bottom:16px">
+      <b style="color:var(--nuit)">Comment lire ces chiffres :</b> l'<b>argent encaissé</b> est ce que les revendeurs ont versé à YaGaz (recharges créditées).
+      Il est ensuite consommé petit à petit en <b>commissions</b> (ce que YaGaz gagne réellement sur chaque livraison).
+      Ce qui n'est pas encore consommé reste dans les <b>soldes des revendeurs</b>.${res.ajustements ? ` Ajustements manuels ${LIB[etat.finPeriode]} : ${fcfa(res.ajustements)}.` : ''}
+    </div>
+    <div class="filtres">${vue('attente', `À vérifier (${attente.length})`)}${vue('recharges', 'Historique des recharges')}${vue('mouvements', 'Mouvements des portefeuilles')}${vue('soldes', 'Soldes par revendeur')}</div>
+    ${bloc}`;
 };
 
 // ---------- 7. Moyens de paiement ----------
