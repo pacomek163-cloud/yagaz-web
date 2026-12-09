@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YaGaz Admin</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  :root {
+    --nuit: #0B2545; --flamme: #F26B1D; --flamme-fonce: #C2410C; --creme: #FFF7ED;
+    --vert: #15803D; --rouge: #B91C1C; --gris: #6B7280; --bord: #F1E4D3; --fond: #FAF6F0; --blanc: #fff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--fond); color: var(--nuit); font-size: 15px; }
+  button, input, select, textarea { font: inherit; }
+  h1, h2, h3 { margin: 0; }
+  a { color: var(--flamme-fonce); }
+  .hidden { display: none !important; }
+
+  /* Connexion */
+  #login { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
+  .login-box { background: var(--blanc); border: 1px solid var(--bord); border-radius: 18px; padding: 32px; width: 100%; max-width: 380px; }
+  .logo { font-weight: 800; font-size: 26px; letter-spacing: -0.5px; }
+  .logo span { color: var(--flamme); }
+  .login-box p { color: var(--gris); margin: 6px 0 22px; }
+  label { display: block; font-size: 13px; color: var(--gris); margin: 12px 0 4px; }
+  input, select, textarea { width: 100%; padding: 10px 12px; border: 1px solid #E5D9C8; border-radius: 10px; background: var(--blanc); color: var(--nuit); }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--flamme); border-color: transparent; }
+
+  .btn { border: 0; border-radius: 10px; padding: 9px 14px; cursor: pointer; background: var(--flamme-fonce); color: #fff; font-weight: 600; white-space: nowrap; }
+  .btn:hover { filter: brightness(1.07); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .btn.sec { background: var(--blanc); color: var(--nuit); border: 1px solid #E5D9C8; }
+  .btn.vert { background: var(--vert); }
+  .btn.rouge { background: var(--rouge); }
+  .btn.petit { padding: 5px 10px; font-size: 13px; }
+  .btn.large { width: 100%; padding: 12px; margin-top: 18px; }
+
+  /* Structure */
+  #app { display: flex; min-height: 100vh; }
+  nav { width: 230px; background: var(--nuit); color: #fff; padding: 20px 12px; position: sticky; top: 0; height: 100vh; overflow-y: auto; flex-shrink: 0; }
+  nav .logo { color: #fff; padding: 0 10px 18px; font-size: 22px; }
+  nav button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: none; border: 0; color: #D6DEEA; padding: 10px 12px; border-radius: 10px; cursor: pointer; }
+  nav button:hover { background: rgba(255,255,255,.07); }
+  nav button.on { background: var(--flamme-fonce); color: #fff; }
+  nav .badge { margin-left: auto; background: var(--flamme); color: var(--nuit); border-radius: 99px; font-size: 12px; padding: 1px 8px; font-weight: 700; }
+  nav .me { margin-top: 24px; padding: 12px; border-top: 1px solid rgba(255,255,255,.12); font-size: 13px; color: #AFC0D6; }
+  main { flex: 1; min-width: 0; padding: 24px 28px 60px; }
+  .titre { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+  .titre h1 { font-size: 24px; }
+  .titre .esp { flex: 1; }
+  .sous { color: var(--gris); font-size: 13px; }
+
+  .carte { background: var(--blanc); border: 1px solid var(--bord); border-radius: 14px; padding: 16px; }
+  .grille { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); margin-bottom: 16px; }
+  .kpi .v { font-size: 26px; font-weight: 800; margin-top: 4px; }
+  .kpi .l { color: var(--gris); font-size: 13px; }
+  .kpi.alerte { border-color: var(--flamme); background: var(--creme); cursor: pointer; }
+  .deux { display: grid; gap: 16px; grid-template-columns: 2fr 1fr; }
+  @media (max-width: 1100px) { .deux { grid-template-columns: 1fr; } }
+
+  table { width: 100%; border-collapse: collapse; background: var(--blanc); }
+  .table { border: 1px solid var(--bord); border-radius: 14px; overflow: auto; }
+  th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #F4ECE1; vertical-align: top; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--gris); background: #FFFBF6; position: sticky; top: 0; }
+  tr.clic { cursor: pointer; }
+  tr.clic:hover td { background: #FFF8F0; }
+  td .sous { display: block; }
+  .vide { color: var(--gris); padding: 24px; text-align: center; }
+
+  .filtres { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  .chip { border: 1px solid #E5D9C8; background: var(--blanc); border-radius: 99px; padding: 6px 12px; cursor: pointer; color: var(--nuit); }
+  .chip.on { background: var(--nuit); color: #fff; border-color: var(--nuit); }
+  .filtres input { width: 260px; }
+
+  .st { display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: 12.5px; font-weight: 600; background: #EEF2F7; color: var(--nuit); white-space: nowrap; }
+  .st.ok { background: #DCFCE7; color: var(--vert); }
+  .st.encours { background: #FFEDD5; color: var(--flamme-fonce); }
+  .st.ko { background: #FEE2E2; color: var(--rouge); }
+  .st.gris { background: #F3F4F6; color: var(--gris); }
+
+  .panneau { position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100%); background: var(--blanc); box-shadow: -10px 0 40px rgba(11,37,69,.18); z-index: 1000; overflow-y: auto; padding: 22px; }
+  .panneau .ferme { float: right; }
+  .panneau h2 { font-size: 20px; margin-bottom: 4px; }
+  .ligne { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid #F4ECE1; }
+  .ligne span:first-child { color: var(--gris); }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0; }
+  .carto { height: 260px; border-radius: 12px; margin: 12px 0; border: 1px solid var(--bord); }
+  .carto.grande { height: 520px; }
+  .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 10px 0; }
+  .photos figure { margin: 0; }
+  .photos img, .photos .manque { width: 100%; height: 120px; object-fit: cover; border-radius: 10px; border: 1px solid var(--bord); background: #F6F1EA; display: grid; place-items: center; cursor: zoom-in; color: var(--flamme-fonce); font-size: 13px; }
+  .photos figcaption { font-size: 12.5px; color: var(--gris); text-align: center; margin-top: 3px; }
+  .zoom { position: fixed; inset: 0; background: rgba(0,0,0,.85); display: grid; place-items: center; z-index: 2000; cursor: zoom-out; }
+  .zoom img { max-width: 94vw; max-height: 92vh; border-radius: 8px; }
+
+  .barres { display: flex; align-items: flex-end; gap: 6px; height: 170px; padding-top: 10px; }
+  .barres div { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; font-size: 11px; color: var(--gris); }
+  .barres .b { width: 100%; background: #FED7AA; border-radius: 6px 6px 0 0; position: relative; min-height: 2px; }
+  .barres .b i { position: absolute; bottom: 0; left: 0; right: 0; background: var(--flamme); border-radius: 6px 6px 0 0; }
+  .barres .n { font-weight: 700; color: var(--nuit); }
+  .legende { font-size: 12.5px; color: var(--gris); display: flex; gap: 14px; margin-top: 8px; }
+  .legende b { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+
+  .form-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 4px 18px; }
+  .form-grille .aide { font-size: 12px; color: var(--gris); margin-top: 3px; }
+  fieldset { border: 1px solid var(--bord); border-radius: 14px; padding: 6px 16px 16px; margin: 0 0 14px; background: var(--blanc); }
+  legend { font-weight: 700; padding: 0 6px; }
+
+  #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--nuit); color: #fff; padding: 11px 18px; border-radius: 12px; z-index: 3000; box-shadow: 0 8px 30px rgba(0,0,0,.25); max-width: 90vw; }
+  #toast.err { background: var(--rouge); }
+  .charge { color: var(--gris); padding: 30px; text-align: center; }
+
+  @media (max-width: 820px) {
+    #app { flex-direction: column; }
+    nav { width: 100%; height: auto; position: sticky; top: 0; z-index: 900; display: flex; overflow-x: auto; padding: 8px; gap: 4px; }
+    nav .logo, nav .me { display: none; }
+    nav button { width: auto; flex-shrink: 0; padding: 8px 12px; }
+    main { padding: 16px 14px 60px; }
+    .filtres input { width: 100%; }
+    .grille { grid-template-columns: repeat(2, 1fr); }
+    .kpi .v { font-size: 21px; }
+    nav .mobile-only { display: flex; }
+  }
+  nav .mobile-only { display: none; }
+</style>
+</head>
+<body>
+
+<section id="login" class="hidden">
+  <form class="login-box" id="loginForm">
+    <div class="logo">Ya<span>Gaz</span> Admin</div>
+    <p>Espace réservé à l'équipe YaGaz.</p>
+    <label for="lPhone">Numéro de téléphone</label>
+    <input id="lPhone" type="tel" autocomplete="username" placeholder="07 00 00 00 00" required>
+    <label for="lPass">Mot de passe</label>
+    <input id="lPass" type="password" autocomplete="current-password" required>
+    <button class="btn large" id="lBtn" type="submit">Se connecter</button>
+    <p id="lErr" style="color:var(--rouge);margin-top:12px"></p>
+  </form>
+</section>
+
+<section id="app" class="hidden">
+  <nav id="nav"></nav>
+  <main id="main"></main>
+</section>
+
+<div id="toast" class="hidden"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+// =====================================================================
+// YaGaz Admin — site de gestion pour l'équipe (même base Supabase que les applis).
+// Seul un compte au rôle « admin » peut l'utiliser : la base refuse le reste.
+// =====================================================================
+const SUPABASE_URL = 'https://hbjlookbnfobxkjeypek.supabase.co';
+const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhiamxvb2tibmZvYnhramV5cGVrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYyODA0MTUsImV4cCI6MjExMTg1NjQxNX0.QIStAEjqMuOyHNWc8axzRWH61tAVp8u0zlA9S4JV2l0';
+const CARTO = 'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=cb1_5kgq_1_4eeaa02aae50b6ac662b77a4';
+const TEST_OWNER = 'dddd0000-0000-4000-8000-000000000001';
+
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON, {
+  auth: { storageKey: 'yagaz-admin-session', persistSession: true, autoRefreshToken: true },
+});
+
+// ---------- petits outils ----------
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fcfa = (n) => `${Math.round(Number(n) || 0).toLocaleString('fr-FR').replace(/ | /g, ' ')} F`;
+const nb = (n) => (Number(n) || 0).toLocaleString('fr-FR');
+const dt = (s) => s ? new Date(s).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
+const jour = (s) => s ? new Date(s).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+const tel = (p) => p ? `<a href="tel:${esc(String(p).replace(/\s/g, ''))}">${esc(p)}</a>` : '—';
+
+function toast(msg, err = false) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.className = err ? 'err' : '';
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => t.classList.add('hidden'), err ? 6000 : 3500);
+}
+
+const ERREURS = {
+  admin_requis: 'Action réservée aux comptes admin.',
+  dossier_incomplet: 'Dossier incomplet : CNI recto/verso, selfie et photo de la boutique sont obligatoires.',
+  motif_requis: 'Indiquez un motif.',
+  mot_de_passe_trop_court: 'Le mot de passe doit faire au moins 6 caractères.',
+  annulation_impossible: 'Cette commande ne peut plus être annulée.',
+  parametre_inconnu: 'Paramètre inconnu.',
+  valeur_invalide: 'Valeur refusée : vérifiez les nombres (zones, délais, quantités).',
+  'Invalid login credentials': 'Numéro ou mot de passe incorrect.',
+};
+function msgErreur(e) {
+  const m = e?.message || String(e);
+  for (const [k, v] of Object.entries(ERREURS)) if (m.includes(k)) return v;
+  if (/Failed to fetch|NetworkError/i.test(m)) return 'Pas de connexion internet.';
+  return `Erreur : ${m}`;
+}
+async function rpc(fn, params) {
+  const { data, error } = await sb.rpc(fn, params);
+  if (error) throw error;
+  return data;
+}
+async function q(promise) {
+  const { data, error } = await promise;
+  if (error) throw error;
+  return data;
+}
+async function act(fn, okMsg) {
+  try { await fn(); if (okMsg) toast(okMsg); await afficher(); }
+  catch (e) { toast(msgErreur(e), true); }
+}
+function normalizePhone(raw) {
+  let d = String(raw).replace(/\D/g, '');
+  if (d.startsWith('00225')) d = d.slice(5); else if (d.startsWith('225') && d.length === 13) d = d.slice(3);
+  return /^\d{10}$/.test(d) ? d : null;
+}
+
+// Point PostGIS (EWKB en hexadécimal) -> {lat, lng}
+function point(hex) {
+  if (!hex || typeof hex !== 'string' || hex.length < 42) return null;
+  const bytes = new Uint8Array(hex.match(/../g).map((h) => parseInt(h, 16)));
+  const v = new DataView(bytes.buffer);
+  const le = bytes[0] === 1;
+  const type = v.getUint32(1, le);
+  let off = 5;
+  if (type & 0x20000000) off += 4; // SRID
+  return { lng: v.getFloat64(off, le), lat: v.getFloat64(off + 8, le) };
+}
+
+const STATUTS = {
+  searching: ['Recherche', 'encours'], accepted: ['Acceptée', 'encours'], preparing: ['Préparation', 'encours'],
+  ready: ['Prête', 'encours'], en_route: ['En route', 'encours'], delivered: ['Livrée', 'ok'],
+  cancelled: ['Annulée', 'ko'], expired: ['Expirée', 'gris'],
+};
+const statut = (s) => { const [l, c] = STATUTS[s] || [s, '']; return `<span class="st ${c}">${esc(l)}</span>`; };
+const ACTIFS = ['searching', 'accepted', 'preparing', 'ready', 'en_route'];
+
+// ---------- cartes (Leaflet + CARTO) ----------
+const cartes = [];
+function carte(el, points, zoom = 14) {
+  cartes.forEach((m) => m.remove()); cartes.length = 0;
+  const ok = points.filter((p) => p && p.lat);
+  const m = L.map(el, { attributionControl: true }).setView(ok[0] ? [ok[0].lat, ok[0].lng] : [5.2955, -3.9470], zoom);
+  L.tileLayer(CARTO, { maxZoom: 19, attribution: '© OpenStreetMap · © CARTO' }).addTo(m);
+  ok.forEach((p) => L.circleMarker([p.lat, p.lng], { radius: 9, color: '#fff', weight: 2, fillColor: p.color || '#C2410C', fillOpacity: 1 })
+    .addTo(m).bindPopup(p.label || ''));
+  if (ok.length > 1) m.fitBounds(ok.map((p) => [p.lat, p.lng]), { padding: [30, 30], maxZoom: 16 });
+  cartes.push(m);
+  setTimeout(() => m.invalidateSize(), 50);
+  return m;
+}
+
+// ---------- état ----------
+let moi = null;
+let onglet = location.hash.replace('#', '') || 'tableau';
+const etat = { cmdFiltre: 'actives', cmdCherche: '', btqFiltre: 'toutes', btqCherche: '', btqCarte: false, sigFiltre: 'open', cliCherche: '' };
+let compteurs = {};
+
+const ONGLETS = [
+  ['tableau', '📊', 'Tableau de bord'],
+  ['commandes', '🔥', 'Commandes'],
+  ['boutiques', '🏪', 'Boutiques'],
+  ['validations', '🪪', 'Validations'],
+  ['signalements', '⚠️', 'Signalements'],
+  ['finances', '💰', 'Finances'],
+  ['paiements', '📱', 'Moyens de paiement'],
+  ['clients', '👥', 'Clients'],
+  ['parametres', '⚙️', 'Paramètres'],
+];
+
+function menu() {
+  const badges = { validations: compteurs.pending, signalements: compteurs.open_reports, finances: compteurs.pending_recharges, commandes: compteurs.searching_now };
+  $('nav').innerHTML = `<div class="logo">Ya<span style="color:var(--flamme)">Gaz</span> Admin</div>` +
+    ONGLETS.map(([id, ic, nom]) => `<button class="${id === onglet ? 'on' : ''}" onclick="aller('${id}')"><span>${ic}</span>${nom}${badges[id] ? `<span class="badge">${badges[id]}</span>` : ''}</button>`).join('') +
+    `<div class="me">Connecté : ${esc(moi?.full_name || '')}<br>${esc(moi?.phone || '')}<br><br><button class="btn sec petit" onclick="deconnexion()">Se déconnecter</button></div>` +
+    `<button class="mobile-only" onclick="deconnexion()">↩ Déconnexion</button>`;
+}
+function aller(id) { onglet = id; location.hash = id; fermerPanneau(); afficher(); }
+window.addEventListener('hashchange', () => { const h = location.hash.replace('#', ''); if (h && h !== onglet) aller(h); });
+
+async function afficher() {
+  menu();
+  const main = $('main');
+  if (!main.innerHTML) main.innerHTML = '<div class="charge">Chargement…</div>';
+  try {
+    const vue = VUES[onglet] || VUES.tableau;
+    await vue(main);
+  } catch (e) {
+    main.innerHTML = `<div class="carte" style="color:var(--rouge)">${esc(msgErreur(e))}</div>`;
+  }
+  rafraichirCompteurs();
+}
+async function rafraichirCompteurs() {
+  try {
+    const d = await rpc('admin_dashboard');
+    compteurs = { pending: d.depots.pending, open_reports: d.open_reports, pending_recharges: d.pending_recharges, searching_now: d.searching_now };
+    menu();
+  } catch (_) {}
+}
+
+function panneau(html) {
+  fermerPanneau();
+  const p = document.createElement('div');
+  p.className = 'panneau'; p.id = 'panneau';
+  p.innerHTML = `<button class="btn sec petit ferme" onclick="fermerPanneau()">Fermer ✕</button>` + html;
+  document.body.appendChild(p);
+  return p;
+}
+function fermerPanneau() { $('panneau')?.remove(); }
+function zoom(url) {
+  const z = document.createElement('div');
+  z.className = 'zoom'; z.innerHTML = `<img src="${esc(url)}" alt="">`;
+  z.onclick = () => z.remove();
+  document.body.appendChild(z);
+}
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { document.querySelector('.zoom')?.remove(); fermerPanneau(); } });
+
+// =====================================================================
+// Vues
+// =====================================================================
+const VUES = {};
+
+// ---------- 1. Tableau de bord ----------
+VUES.tableau = async (main) => {
+  const d = await rpc('admin_dashboard');
+  const max = Math.max(1, ...d.days.map((x) => x.orders));
+  const k = (v, l, alerte, lien) => `<div class="carte kpi${alerte ? ' alerte' : ''}" ${lien ? `onclick="aller('${lien}')"` : ''}><div class="l">${l}</div><div class="v">${v}</div></div>`;
+  main.innerHTML = `
+    <div class="titre"><h1>Tableau de bord</h1><span class="sous">mis à jour ${dt(new Date())}</span><span class="esp"></span><button class="btn sec" onclick="afficher()">Actualiser</button></div>
+    <div class="grille">
+      ${k(nb(d.searching_now), 'Commandes en recherche maintenant', d.searching_now > 0, 'commandes')}
+      ${k(nb(d.depots.pending), 'Boutiques à valider', d.depots.pending > 0, 'validations')}
+      ${k(nb(d.open_reports), 'Signalements ouverts', d.open_reports > 0, 'signalements')}
+      ${k(nb(d.pending_recharges), 'Recharges à vérifier', d.pending_recharges > 0, 'finances')}
+    </div>
+    <h3 style="margin:6px 0 10px">Aujourd'hui</h3>
+    <div class="grille">
+      ${k(nb(d.today.orders), 'Commandes')}
+      ${k(nb(d.today.delivered), 'Livrées')}
+      ${k(nb(d.today.active), 'En cours')}
+      ${k(nb(d.today.expired), 'Sans dépôt trouvé (expirées)')}
+      ${k(fcfa(d.today.sales), 'Ventes livrées')}
+      ${k(fcfa(d.today.commissions), 'Commissions YaGaz')}
+    </div>
+    <div class="deux">
+      <div class="carte">
+        <h3>14 derniers jours</h3>
+        <div class="barres">${d.days.map((x) => `<div title="${x.orders} commandes, ${x.delivered} livrées"><span class="n">${x.orders || ''}</span><div class="b" style="height:${(x.orders / max) * 100}%"><i style="height:${x.orders ? (x.delivered / x.orders) * 100 : 0}%"></i></div>${new Date(x.day).getDate()}</div>`).join('')}</div>
+        <div class="legende"><span><b style="background:#FED7AA"></b>Commandes</span><span><b style="background:var(--flamme)"></b>Livrées</span></div>
+      </div>
+      <div class="carte">
+        <h3>Ce mois-ci</h3>
+        <div class="ligne"><span>Commandes</span><b>${nb(d.month.orders)}</b></div>
+        <div class="ligne"><span>Livrées</span><b>${nb(d.month.delivered)}</b></div>
+        <div class="ligne"><span>Ventes livrées</span><b>${fcfa(d.month.sales)}</b></div>
+        <div class="ligne"><span>Commissions YaGaz</span><b>${fcfa(d.month.commissions)}</b></div>
+        <div class="ligne"><span>Bouteilles livrées</span><b>${['B6', 'B12', 'B28'].map((b) => `${b} : ${nb(d.by_bottle?.[b] || 0)}`).join(' · ')}</b></div>
+        <h3 style="margin-top:16px">Réseau</h3>
+        <div class="ligne"><span>Boutiques validées</span><b>${nb(d.depots.verified)}</b></div>
+        <div class="ligne"><span>Ouvertes en ce moment</span><b>${nb(d.depots.open)}</b></div>
+        <div class="ligne"><span>Suspendues</span><b>${nb(d.depots.suspended)}</b></div>
+        <div class="ligne"><span>Clients</span><b>${nb(d.clients)}</b></div>
+        <div class="ligne"><span>Comptes revendeurs</span><b>${nb(d.revendeurs)}</b></div>
+        <div class="ligne"><span>Soldes des portefeuilles</span><b>${fcfa(d.wallets_total)}</b></div>
+        <div class="ligne"><span>7 derniers jours</span><b>${nb(d.week.delivered)} livrées · ${fcfa(d.week.commissions)}</b></div>
+      </div>
+    </div>`;
+};
+
+// ---------- 2. Commandes ----------
+const CMD_COLS = 'id, created_at, status, bottle, quantity, mode, total, commission, delivery_fee, gas_price, payment_method, quartier, address_text, instructions, client_commune, client_location, cancel_reason, cancelled_by, accepted_at, ready_at, en_route_at, delivered_at, cancelled_at, distance_m, search_radius_m, whole_commune, depots_alerted, depot_id, client_id, depots(name, phone, location), profiles(full_name, phone)';
+VUES.commandes = async (main) => {
+  let req = sb.from('orders').select(CMD_COLS).order('created_at', { ascending: false }).limit(300);
+  if (etat.cmdFiltre === 'actives') req = req.in('status', ACTIFS);
+  else if (etat.cmdFiltre !== 'toutes') req = req.eq('status', etat.cmdFiltre);
+  let rows = await q(req);
+  const c = etat.cmdCherche.trim().toLowerCase();
+  if (c) rows = rows.filter((o) => [o.profiles?.full_name, o.profiles?.phone, o.depots?.name, o.quartier, o.client_commune, o.id].join(' ').toLowerCase().includes(c));
+  window._cmds = rows;
+  const f = (id, l) => `<button class="chip ${etat.cmdFiltre === id ? 'on' : ''}" onclick="etat.cmdFiltre='${id}';afficher()">${l}</button>`;
+  main.innerHTML = `
+    <div class="titre"><h1>Commandes</h1><span class="sous">${rows.length} affichées (300 max)</span><span class="esp"></span><button class="btn sec" onclick="afficher()">Actualiser</button></div>
+    <div class="filtres">${f('actives', 'En cours')}${f('toutes', 'Toutes')}${f('delivered', 'Livrées')}${f('cancelled', 'Annulées')}${f('expired', 'Expirées')}
+      <input placeholder="Chercher : client, numéro, boutique, quartier…" value="${esc(etat.cmdCherche)}" oninput="etat.cmdCherche=this.value;clearTimeout(window._t);window._t=setTimeout(afficher,350)"></div>
+    <div class="table"><table>
+      <thead><tr><th>Date</th><th>Client</th><th>Commande</th><th>Boutique</th><th>Commune</th><th>Statut</th><th>Total</th></tr></thead>
+      <tbody>${rows.map((o, i) => `<tr class="clic" onclick="detailCommande(${i})">
+        <td>${dt(o.created_at)}</td>
+        <td>${esc(o.profiles?.full_name || '—')}<span class="sous">${esc(o.profiles?.phone || '')}</span></td>
+        <td>${esc(o.bottle)} × ${o.quantity}<span class="sous">${o.mode === 'livraison' ? 'Livraison' : 'Retrait'}</span></td>
+        <td>${esc(o.depots?.name || '—')}</td>
+        <td>${esc(o.client_commune || '—')}</td>
+        <td>${statut(o.status)}</td>
+        <td>${fcfa(o.total)}</td></tr>`).join('') || '<tr><td colspan="7" class="vide">Aucune commande</td></tr>'}</tbody>
+    </table></div>`;
+};
+async function detailCommande(i) {
+  const o = window._cmds[i];
+  const offres = await q(sb.from('order_offers').select('status, distance_m, wave, created_at, responded_at, depots(name)').eq('order_id', o.id).order('created_at'));
+  const etapes = [['Créée', o.created_at], ['Acceptée', o.accepted_at], ['Prête', o.ready_at], ['En route', o.en_route_at], ['Livrée', o.delivered_at], ['Annulée', o.cancelled_at]].filter((x) => x[1]);
+  const OFF = { pending: 'en attente', accepted: '✅ acceptée', declined: 'refusée', closed: 'fermée', missed: 'pas de réponse', cancelled: 'annulée après acceptation' };
+  const p = panneau(`
+    <h2>${esc(o.bottle)} × ${o.quantity} · ${o.mode === 'livraison' ? 'livraison' : 'retrait'}</h2>
+    <div>${statut(o.status)} <span class="sous">n° ${esc(o.id.slice(0, 8))}</span></div>
+    <div id="cmdMap" class="carto"></div>
+    <div class="ligne"><span>Client</span><span>${esc(o.profiles?.full_name || '—')} · ${tel(o.profiles?.phone)}</span></div>
+    <div class="ligne"><span>Boutique</span><span>${esc(o.depots?.name || '—')} ${o.depots?.phone ? '· ' + tel(o.depots.phone) : ''}</span></div>
+    <div class="ligne"><span>Commune / quartier</span><span>${esc(o.client_commune || '—')} · ${esc(o.quartier || '—')}</span></div>
+    ${o.address_text ? `<div class="ligne"><span>Adresse</span><span>${esc(o.address_text)}</span></div>` : ''}
+    ${o.instructions ? `<div class="ligne"><span>Indications</span><span>${esc(o.instructions)}</span></div>` : ''}
+    <div class="ligne"><span>Gaz</span><span>${fcfa(o.gas_price * o.quantity)}</span></div>
+    <div class="ligne"><span>Livraison</span><span>${fcfa(o.delivery_fee)}</span></div>
+    <div class="ligne"><span>Total client</span><b>${fcfa(o.total)}</b></div>
+    <div class="ligne"><span>Commission YaGaz</span><span>${fcfa(o.commission)}</span></div>
+    <div class="ligne"><span>Paiement</span><span>${o.payment_method === 'wave' ? 'Wave' : 'Espèces'}</span></div>
+    ${o.distance_m ? `<div class="ligne"><span>Distance boutique</span><span>${(o.distance_m / 1000).toFixed(1).replace('.', ',')} km</span></div>` : ''}
+    ${o.cancel_reason ? `<div class="ligne"><span>Motif d'annulation</span><span>${esc(o.cancel_reason)} (${esc(o.cancelled_by || '')})</span></div>` : ''}
+    <h3 style="margin-top:16px">Étapes</h3>
+    ${etapes.map(([l, t]) => `<div class="ligne"><span>${l}</span><span>${dt(t)}</span></div>`).join('')}
+    <h3 style="margin-top:16px">Boutiques alertées (${offres.length})</h3>
+    ${offres.map((f) => `<div class="ligne"><span>${esc(f.depots?.name || '?')} · ${(f.distance_m / 1000).toFixed(1).replace('.', ',')} km · zone ${f.wave}</span><span>${OFF[f.status] || f.status}</span></div>`).join('') || '<p class="sous">Aucune boutique alertée.</p>'}
+    ${ACTIFS.includes(o.status) ? `<div class="actions"><button class="btn rouge" onclick="annulerCommande('${o.id}')">Annuler cette commande</button></div>` : ''}`);
+  const cl = point(o.client_location), dp = point(o.depots?.location);
+  carte(p.querySelector('#cmdMap'), [cl && { ...cl, label: 'Client', color: '#0B2545' }, dp && { ...dp, label: o.depots?.name, color: '#C2410C' }]);
+}
+async function annulerCommande(id) {
+  const motif = prompt('Motif de l\'annulation (le client et la boutique le verront) :');
+  if (!motif) return;
+  await act(() => rpc('admin_cancel_order', { p_order: id, p_reason: motif }), 'Commande annulée');
+  fermerPanneau();
+}
+
+// ---------- 3. Boutiques ----------
+const BTQ_COLS = 'id, name, commune, quartier, address, phone, location, is_open, is_verified, suspended_at, suspended_reason, stock_b6, stock_b12, stock_b28, rating_avg, rating_count, deliveries_count, offers_received, offers_accepted, priority_level, created_at, kyc_submitted_at, kyc_cni_recto, kyc_cni_verso, kyc_selfie, kyc_shop, courier_name, courier_photo, owner_id, profiles(full_name, phone, wallet_balance)';
+VUES.boutiques = async (main) => {
+  let rows = (await q(sb.from('depots').select(BTQ_COLS).order('created_at', { ascending: false }))).filter((d) => d.owner_id !== TEST_OWNER);
+  const F = {
+    toutes: () => true, ouvertes: (d) => d.is_verified && d.is_open, validees: (d) => d.is_verified,
+    attente: (d) => !d.is_verified && !d.suspended_at, suspendues: (d) => d.suspended_at, sansdossier: (d) => !d.kyc_submitted_at,
+  };
+  rows = rows.filter(F[etat.btqFiltre] || F.toutes);
+  const c = etat.btqCherche.trim().toLowerCase();
+  if (c) rows = rows.filter((d) => [d.name, d.commune, d.quartier, d.phone, d.profiles?.full_name, d.profiles?.phone].join(' ').toLowerCase().includes(c));
+  window._btq = rows;
+  const f = (id, l) => `<button class="chip ${etat.btqFiltre === id ? 'on' : ''}" onclick="etat.btqFiltre='${id}';afficher()">${l}</button>`;
+  const etatB = (d) => d.suspended_at ? '<span class="st ko">Suspendue</span>' : !d.is_verified ? '<span class="st encours">À valider</span>' : d.is_open ? '<span class="st ok">Ouverte</span>' : '<span class="st gris">Fermée</span>';
+  main.innerHTML = `
+    <div class="titre"><h1>Boutiques</h1><span class="sous">${rows.length}</span><span class="esp"></span>
+      <button class="btn sec" onclick="etat.btqCarte=!etat.btqCarte;afficher()">${etat.btqCarte ? 'Voir la liste' : 'Voir sur la carte'}</button></div>
+    <div class="filtres">${f('toutes', 'Toutes')}${f('ouvertes', 'Ouvertes')}${f('validees', 'Validées')}${f('attente', 'À valider')}${f('suspendues', 'Suspendues')}${f('sansdossier', 'Sans dossier')}
+      <input placeholder="Chercher : nom, commune, gérant, numéro…" value="${esc(etat.btqCherche)}" oninput="etat.btqCherche=this.value;clearTimeout(window._t);window._t=setTimeout(afficher,350)"></div>
+    ${etat.btqCarte ? '<div id="btqMap" class="carto grande"></div>' : `
+    <div class="table"><table>
+      <thead><tr><th>Boutique</th><th>Gérant</th><th>Commune</th><th>État</th><th>Stock B6 / B12 / B28</th><th>Note</th><th>Livraisons</th><th>Solde</th></tr></thead>
+      <tbody>${rows.map((d, i) => `<tr class="clic" onclick="detailBoutique(${i})">
+        <td><b>${esc(d.name)}</b><span class="sous">${d.kyc_submitted_at ? 'dossier ✓' : 'sans dossier'}${d.courier_name ? ' · livreur : ' + esc(d.courier_name) : ''}</span></td>
+        <td>${esc(d.profiles?.full_name || '—')}<span class="sous">${esc(d.profiles?.phone || d.phone || '')}</span></td>
+        <td>${esc(d.commune || '—')}</td>
+        <td>${etatB(d)}</td>
+        <td>${d.stock_b6} / ${d.stock_b12} / ${d.stock_b28}</td>
+        <td>${d.rating_count ? `${Number(d.rating_avg).toFixed(1).replace('.', ',')} ★ (${d.rating_count})` : '—'}</td>
+        <td>${nb(d.deliveries_count)}</td>
+        <td>${fcfa(d.profiles?.wallet_balance)}</td></tr>`).join('') || '<tr><td colspan="8" class="vide">Aucune boutique</td></tr>'}</tbody>
+    </table></div>`}`;
+  if (etat.btqCarte) {
+    carte($('btqMap'), rows.map((d) => { const p = point(d.location); return p && { ...p, label: `<b>${esc(d.name)}</b><br>${esc(d.commune || '')}`, color: d.suspended_at ? '#B91C1C' : !d.is_verified ? '#F26B1D' : d.is_open ? '#15803D' : '#6B7280' }; }), 12);
+  }
+};
+async function photosDossier(d) {
+  const items = [['kyc_cni_recto', 'CNI recto'], ['kyc_cni_verso', 'CNI verso'], ['kyc_selfie', 'Selfie + CNI'], ['kyc_shop', 'Boutique']];
+  const paths = items.map(([k]) => d[k]).filter(Boolean);
+  let urls = {};
+  if (paths.length) {
+    const { data } = await sb.storage.from('kyc').createSignedUrls(paths, 3600);
+    (data || []).forEach((x) => { if (x.signedUrl) urls[x.path] = x.signedUrl; });
+  }
+  const livreur = d.courier_photo ? sb.storage.from('livreurs').getPublicUrl(d.courier_photo).data.publicUrl : null;
+  return `<div class="photos">${items.map(([k, l]) => {
+    const u = d[k] && urls[d[k]];
+    return `<figure>${u ? `<img src="${esc(u)}" alt="${l}" onclick="zoom('${esc(u)}')">` : '<div class="manque">Manquante</div>'}<figcaption>${l}</figcaption></figure>`;
+  }).join('')}${livreur ? `<figure><img src="${esc(livreur)}" alt="Livreur" onclick="zoom('${esc(livreur)}')"><figcaption>Livreur : ${esc(d.courier_name || '')}</figcaption></figure>` : ''}</div>`;
+}
+async function detailBoutique(i, liste = window._btq) {
+  const d = liste[i];
+  window._btqCourante = d;
+  const complet = d.kyc_cni_recto && d.kyc_cni_verso && d.kyc_selfie && d.kyc_shop;
+  const p = panneau(`
+    <h2>${esc(d.name)}</h2>
+    <div class="sous">${esc(d.commune || '')}${d.quartier ? ' · ' + esc(d.quartier) : ''} · inscrite le ${jour(d.created_at)}</div>
+    ${d.suspended_at ? `<p style="color:var(--rouge)"><b>Suspendue</b> le ${dt(d.suspended_at)} : ${esc(d.suspended_reason || '')}</p>` : ''}
+    <div id="btqDetMap" class="carto"></div>
+    <div class="ligne"><span>Gérant</span><span>${esc(d.profiles?.full_name || '—')} · ${tel(d.profiles?.phone)}</span></div>
+    <div class="ligne"><span>Téléphone boutique</span><span>${tel(d.phone)}</span></div>
+    ${d.address ? `<div class="ligne"><span>Adresse</span><span>${esc(d.address)}</span></div>` : ''}
+    <div class="ligne"><span>État</span><span>${d.is_verified ? 'Validée' : 'Non validée'} · ${d.is_open ? 'ouverte' : 'fermée'}</span></div>
+    <div class="ligne"><span>Stock</span><span>B6 ${d.stock_b6} · B12 ${d.stock_b12} · B28 ${d.stock_b28}</span></div>
+    <div class="ligne"><span>Note</span><span>${d.rating_count ? Number(d.rating_avg).toFixed(1).replace('.', ',') + ' ★ sur ' + d.rating_count + ' avis' : 'pas encore notée'}</span></div>
+    <div class="ligne"><span>Alertes reçues / acceptées</span><span>${nb(d.offers_received)} / ${nb(d.offers_accepted)}</span></div>
+    <div class="ligne"><span>Livraisons</span><span>${nb(d.deliveries_count)}</span></div>
+    <div class="ligne"><span>Priorité</span><span>niveau ${d.priority_level}</span></div>
+    <div class="ligne"><span>Solde du compte</span><b>${fcfa(d.profiles?.wallet_balance)}</b></div>
+    <h3 style="margin-top:16px">Dossier ${d.kyc_submitted_at ? '(envoyé le ' + dt(d.kyc_submitted_at) + ')' : '(pas encore envoyé)'}</h3>
+    <div id="dossier"><div class="charge">Chargement des photos…</div></div>
+    <div class="actions">
+      ${!d.is_verified ? `<button class="btn vert" ${complet ? '' : 'disabled title="Dossier incomplet"'} onclick="validerBoutique('${d.id}')">${d.suspended_at ? 'Réactiver' : 'Valider la boutique'}</button>` : ''}
+      ${d.is_verified ? `<button class="btn rouge" onclick="suspendreBoutique('${d.id}', '${esc(String(d.name).replace(/['"\\]/g, ''))}')">Suspendre</button>` : ''}
+      <button class="btn sec" onclick="ajusterSolde('${d.id}')">Ajuster le solde</button>
+      <button class="btn sec" onclick="motDePasse('${d.owner_id}', '${esc(String(d.profiles?.full_name || 'ce revendeur').replace(/['"\\]/g, ''))}')">Mot de passe provisoire</button>
+    </div>`);
+  const pt = point(d.location);
+  carte(p.querySelector('#btqDetMap'), [pt && { ...pt, label: esc(d.name) }], 16);
+  p.querySelector('#dossier').innerHTML = await photosDossier(d);
+}
+async function validerBoutique(id) { await act(() => rpc('admin_verify_depot', { p_depot: id, p_verified: true }), 'Boutique validée'); fermerPanneau(); }
+async function suspendreBoutique(id, nom) {
+  const motif = prompt(`Suspendre ${nom} ?\nMotif (le revendeur le verra) :`);
+  if (!motif) return;
+  await act(() => rpc('admin_suspend_depot', { p_depot: id, p_reason: motif }), 'Boutique suspendue');
+  fermerPanneau();
+}
+async function ajusterSolde(id) {
+  const m = prompt('Montant à ajouter (ex. 2000) ou à retirer (ex. -500), en F :');
+  if (!m) return;
+  const n = parseInt(m.replace(/[^\d-]/g, ''), 10);
+  if (!n) return toast('Montant invalide', true);
+  const ref = prompt('Raison de l\'ajustement (visible dans l\'historique) :') || 'Ajustement admin';
+  await act(() => rpc('admin_adjust_wallet', { p_depot: id, p_amount: n, p_reference: ref }), 'Solde ajusté');
+  fermerPanneau();
+}
+async function motDePasse(userId, nom) {
+  const mdp = prompt(`Nouveau mot de passe provisoire pour ${nom} (6 caractères minimum).\nCommuniquez-le par téléphone, jamais par écrit public :`);
+  if (!mdp) return;
+  await act(() => rpc('admin_set_password', { p_user: userId, p_password: mdp }), 'Mot de passe changé');
+}
+
+// ---------- 4. Validations ----------
+VUES.validations = async (main) => {
+  const rows = (await q(sb.from('depots').select(BTQ_COLS).eq('is_verified', false).order('kyc_submitted_at', { ascending: true, nullsFirst: false }))).filter((d) => d.owner_id !== TEST_OWNER);
+  window._val = rows;
+  main.innerHTML = `
+    <div class="titre"><h1>Validations</h1><span class="sous">${rows.length} boutique(s) non validée(s)</span></div>
+    <div class="carte" style="margin-bottom:14px">Avant de valider : le point sur la carte est-il sur la boutique ? La CNI est-elle lisible ? Le selfie correspond-il à la photo de la CNI ? La photo montre-t-elle une vraie boutique de gaz ? Au démarrage, appelez ou passez voir la boutique.</div>
+    ${rows.length ? '' : '<div class="carte vide">Rien à valider 🎉</div>'}
+    <div id="valListe"></div>`;
+  const liste = $('valListe');
+  for (let i = 0; i < rows.length; i++) {
+    const d = rows[i];
+    const complet = d.kyc_cni_recto && d.kyc_cni_verso && d.kyc_selfie && d.kyc_shop;
+    const bloc = document.createElement('div');
+    bloc.className = 'carte'; bloc.style.marginBottom = '14px';
+    bloc.innerHTML = `
+      <div class="titre" style="margin:0"><h3>${esc(d.name)}</h3>
+        ${d.suspended_at ? '<span class="st ko">Suspendue</span>' : complet ? '<span class="st ok">Dossier complet</span>' : '<span class="st encours">Dossier incomplet</span>'}
+        <span class="esp"></span>
+        <button class="btn sec petit" onclick="detailBoutique(${i}, window._val)">Détails</button>
+        <button class="btn vert petit" ${complet ? '' : 'disabled'} onclick="validerBoutique('${d.id}')">${d.suspended_at ? 'Réactiver' : 'Valider'}</button></div>
+      <div class="sous">${esc(d.commune || '')} · gérant : ${esc(d.profiles?.full_name || '—')} · ${tel(d.profiles?.phone)} · inscrite le ${jour(d.created_at)}${d.kyc_submitted_at ? ' · dossier envoyé le ' + dt(d.kyc_submitted_at) : ''}</div>
+      ${d.suspended_at ? `<p style="color:var(--rouge)">Motif : ${esc(d.suspended_reason || '')}</p>` : ''}
+      <div class="photos-zone"><div class="charge">Chargement des photos…</div></div>`;
+    liste.appendChild(bloc);
+    photosDossier(d).then((h) => { bloc.querySelector('.photos-zone').innerHTML = h; });
+  }
+};
+
+// ---------- 5. Signalements ----------
+VUES.signalements = async (main) => {
+  let req = sb.from('reports').select('id, reason, details, status, created_at, closed_at, order_id, depot_id, depots(name, phone), profiles(full_name, phone)').order('created_at', { ascending: false }).limit(200);
+  if (etat.sigFiltre !== 'tous') req = req.eq('status', etat.sigFiltre);
+  const rows = await q(req);
+  const f = (id, l) => `<button class="chip ${etat.sigFiltre === id ? 'on' : ''}" onclick="etat.sigFiltre='${id}';afficher()">${l}</button>`;
+  main.innerHTML = `
+    <div class="titre"><h1>Signalements</h1><span class="sous">${rows.length}</span></div>
+    <div class="filtres">${f('open', 'Ouverts')}${f('closed', 'Classés')}${f('tous', 'Tous')}</div>
+    <div class="table"><table>
+      <thead><tr><th>Date</th><th>Problème</th><th>Client</th><th>Boutique</th><th>État</th><th></th></tr></thead>
+      <tbody>${rows.map((r) => `<tr>
+        <td>${dt(r.created_at)}</td>
+        <td><b>${esc(r.reason)}</b>${r.details ? `<span class="sous">${esc(r.details)}</span>` : ''}</td>
+        <td>${esc(r.profiles?.full_name || '—')}<span class="sous">${tel(r.profiles?.phone)}</span></td>
+        <td>${esc(r.depots?.name || '—')}<span class="sous">${tel(r.depots?.phone)}</span></td>
+        <td>${r.status === 'open' ? '<span class="st encours">Ouvert</span>' : '<span class="st gris">Classé</span>'}</td>
+        <td>${r.status === 'open' ? `<button class="btn petit" onclick="act(() => rpc('admin_close_report', { p_report: ${r.id} }), 'Signalement classé')">Classer</button>` : ''}
+            ${r.depot_id ? `<button class="btn sec petit" onclick="ouvrirBoutique('${r.depot_id}')">Boutique</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="vide">Aucun signalement</td></tr>'}</tbody>
+    </table></div>`;
+};
+async function ouvrirBoutique(id) {
+  const d = await q(sb.from('depots').select(BTQ_COLS).eq('id', id).single());
+  window._une = [d];
+  detailBoutique(0, window._une);
+}
+
+// ---------- 6. Finances ----------
+VUES.finances = async (main) => {
+  const [rech, tx, comptes] = await Promise.all([
+    q(sb.from('recharge_requests').select('id, amount, wave_reference, payment_method, status, created_at, processed_at, owner_id, profiles(full_name, phone)').order('created_at', { ascending: false }).limit(100)),
+    q(sb.from('wallet_transactions').select('id, amount, kind, reference, created_at, order_id, depots(name), profiles(full_name)').order('created_at', { ascending: false }).limit(100)),
+    q(sb.from('profiles').select('id, full_name, phone, wallet_balance').eq('role', 'revendeur').order('wallet_balance', { ascending: true })),
+  ]);
+  const attente = rech.filter((r) => r.status === 'pending');
+  const KIND = { recharge: 'Recharge', commission: 'Commission', ajustement: 'Ajustement' };
+  main.innerHTML = `
+    <div class="titre"><h1>Finances</h1></div>
+    <h3 style="margin-bottom:10px">Recharges à vérifier (${attente.length})</h3>
+    <div class="carte sous" style="margin-bottom:10px">Vérifiez dans votre appli Wave / Orange Money que l'argent est bien arrivé avec cette référence, puis validez.</div>
+    <div class="table" style="margin-bottom:22px"><table>
+      <thead><tr><th>Date</th><th>Revendeur</th><th>Montant</th><th>Moyen · référence</th><th></th></tr></thead>
+      <tbody>${attente.map((r) => `<tr>
+        <td>${dt(r.created_at)}</td>
+        <td>${esc(r.profiles?.full_name || '—')}<span class="sous">${tel(r.profiles?.phone)}</span></td>
+        <td><b>${fcfa(r.amount)}</b></td>
+        <td>${esc(r.payment_method || 'Wave')} · <code>${esc(r.wave_reference)}</code></td>
+        <td><button class="btn vert petit" onclick="if(confirm('Créditer ${fcfa(r.amount)} ?')) act(() => rpc('admin_process_recharge', { p_request: ${r.id}, p_approve: true }), 'Recharge créditée')">Créditer</button>
+            <button class="btn sec petit" onclick="if(confirm('Refuser cette recharge ?')) act(() => rpc('admin_process_recharge', { p_request: ${r.id}, p_approve: false }), 'Recharge refusée')">Refuser</button></td></tr>`).join('') || '<tr><td colspan="5" class="vide">Aucune recharge en attente</td></tr>'}</tbody>
+    </table></div>
+    <div class="deux">
+      <div>
+        <h3 style="margin-bottom:10px">Derniers mouvements des portefeuilles</h3>
+        <div class="table"><table>
+          <thead><tr><th>Date</th><th>Compte</th><th>Type</th><th>Montant</th><th>Détail</th></tr></thead>
+          <tbody>${tx.map((t) => `<tr><td>${dt(t.created_at)}</td><td>${esc(t.profiles?.full_name || '—')}<span class="sous">${esc(t.depots?.name || '')}</span></td>
+            <td>${KIND[t.kind] || esc(t.kind)}</td><td style="color:${t.amount < 0 ? 'var(--rouge)' : 'var(--vert)'}"><b>${t.amount > 0 ? '+' : ''}${fcfa(t.amount)}</b></td><td class="sous">${esc(t.reference || '')}</td></tr>`).join('') || '<tr><td colspan="5" class="vide">Aucun mouvement</td></tr>'}</tbody>
+        </table></div>
+      </div>
+      <div>
+        <h3 style="margin-bottom:10px">Soldes des revendeurs</h3>
+        <div class="table"><table>
+          <thead><tr><th>Compte</th><th>Solde</th></tr></thead>
+          <tbody>${comptes.map((c) => `<tr><td>${esc(c.full_name || '—')}<span class="sous">${tel(c.phone)}</span></td><td style="color:${c.wallet_balance < 200 ? 'var(--rouge)' : 'inherit'}"><b>${fcfa(c.wallet_balance)}</b></td></tr>`).join('')}</tbody>
+        </table></div>
+        <p class="sous">En rouge : solde trop bas pour recevoir des commandes en livraison.</p>
+        <h3 style="margin:16px 0 10px">Historique des recharges</h3>
+        <div class="table"><table><tbody>${rech.filter((r) => r.status !== 'pending').slice(0, 30).map((r) => `<tr><td>${dt(r.created_at)}</td><td>${esc(r.profiles?.full_name || '')}</td><td>${fcfa(r.amount)}</td><td>${r.status === 'validated' ? '<span class="st ok">Créditée</span>' : '<span class="st ko">Refusée</span>'}</td></tr>`).join('') || '<tr><td class="vide">—</td></tr>'}</tbody></table></div>
+      </div>
+    </div>`;
+};
+
+// ---------- 7. Moyens de paiement ----------
+VUES.paiements = async (main) => {
+  const rows = await q(sb.from('payment_methods').select().order('position').order('id'));
+  window._pm = rows;
+  const qr = (p) => p ? sb.storage.from('paiement').getPublicUrl(p).data.publicUrl : null;
+  main.innerHTML = `
+    <div class="titre"><h1>Moyens de paiement</h1><span class="esp"></span><button class="btn" onclick="editerPaiement(-1)">+ Ajouter</button></div>
+    <div class="carte" style="margin-bottom:14px">Les revendeurs voient les moyens <b>actifs</b> quand ils rechargent leur portefeuille : numéro (avec bouton copier), QR code et, si vous le renseignez, un lien qui ouvre l'appli de paiement d'un toucher.</div>
+    <div class="grille">${rows.map((m, i) => `<div class="carte">
+      <div class="titre" style="margin:0 0 8px"><h3>${esc(m.name)}</h3><span class="esp"></span>${m.active ? '<span class="st ok">Actif</span>' : '<span class="st gris">Désactivé</span>'}</div>
+      ${qr(m.qr_path) ? `<img src="${esc(qr(m.qr_path))}" style="width:100%;max-height:170px;object-fit:contain;cursor:zoom-in" onclick="zoom('${esc(qr(m.qr_path))}')">` : '<div class="sous" style="padding:20px 0;text-align:center">Pas encore de QR</div>'}
+      <div class="ligne"><span>Numéro</span><span>${esc(m.number || '—')}</span></div>
+      <div class="ligne"><span>Au nom de</span><span>${esc(m.holder || '—')}</span></div>
+      <div class="ligne"><span>Lien</span><span>${m.pay_link ? '✓' : '—'}</span></div>
+      <div class="actions"><button class="btn sec petit" onclick="editerPaiement(${i})">Modifier</button></div></div>`).join('') || '<div class="carte vide">Aucun moyen de paiement</div>'}</div>`;
+};
+function editerPaiement(i) {
+  const m = i >= 0 ? window._pm[i] : { name: '', number: '', holder: 'YaGaz', pay_link: '', qr_path: null, active: true };
+  const qrUrl = m.qr_path ? sb.storage.from('paiement').getPublicUrl(m.qr_path).data.publicUrl : null;
+  const p = panneau(`
+    <h2>${i >= 0 ? esc(m.name) : 'Nouveau moyen de paiement'}</h2>
+    <label>Nom</label><input id="pmNom" value="${esc(m.name)}" list="pmNoms">
+    <datalist id="pmNoms"><option>Wave</option><option>Orange Money</option><option>MTN MoMo</option><option>Moov Money</option></datalist>
+    <label>Numéro qui reçoit l'argent</label><input id="pmNum" value="${esc(m.number || '')}">
+    <label>Au nom de</label><input id="pmTit" value="${esc(m.holder || '')}">
+    <label>Lien de paiement (facultatif, ex. https://pay.wave.com/…)</label><input id="pmLien" value="${esc(m.pay_link || '')}">
+    <label>Image du QR code</label><input id="pmQr" type="file" accept="image/png,image/jpeg,image/webp">
+    ${qrUrl ? `<p><img src="${esc(qrUrl)}" style="max-width:200px;border-radius:8px"><br><label><input id="pmSansQr" type="checkbox" style="width:auto"> Retirer ce QR</label></p>` : ''}
+    <label><input id="pmActif" type="checkbox" style="width:auto" ${m.active ? 'checked' : ''}> Actif (visible par les revendeurs)</label>
+    <div class="actions">
+      <button class="btn" id="pmSave">Enregistrer</button>
+      ${i >= 0 ? '<button class="btn rouge" id="pmDel">Supprimer</button>' : ''}
+    </div>`);
+  p.querySelector('#pmSave').onclick = async () => {
+    const nom = $('pmNom').value.trim(), lien = $('pmLien').value.trim();
+    if (nom.length < 2) return toast('Indiquez le nom', true);
+    if (lien && !/^https?:\/\//i.test(lien)) return toast('Le lien doit commencer par https://', true);
+    $('pmSave').disabled = true;
+    try {
+      let qrPath = m.qr_path;
+      if ($('pmSansQr')?.checked) qrPath = null;
+      const file = $('pmQr').files[0];
+      if (file) {
+        if (file.size > 5 * 1024 * 1024) throw new Error('Image trop lourde (5 Mo maximum)');
+        const ext = file.type === 'image/jpeg' ? 'jpg' : file.type === 'image/webp' ? 'webp' : 'png';
+        qrPath = `qr_${Date.now()}.${ext}`;
+        const { error } = await sb.storage.from('paiement').upload(qrPath, file, { contentType: file.type });
+        if (error) throw error;
+      }
+      const values = { name: nom, number: $('pmNum').value.trim() || null, holder: $('pmTit').value.trim() || null,
+        pay_link: lien || null, qr_path: qrPath, active: $('pmActif').checked, updated_at: new Date().toISOString() };
+      if (i >= 0) await q(sb.from('payment_methods').update(values).eq('id', m.id));
+      else await q(sb.from('payment_methods').insert({ ...values, position: window._pm.length }));
+      toast('Enregistré'); fermerPanneau(); afficher();
+    } catch (e) { toast(msgErreur(e), true); $('pmSave').disabled = false; }
+  };
+  const del = p.querySelector('#pmDel');
+  if (del) del.onclick = async () => {
+    if (!confirm(`Supprimer ${m.name} ? (vous pouvez aussi juste le désactiver)`)) return;
+    await act(() => q(sb.from('payment_methods').delete().eq('id', m.id)), 'Supprimé');
+    fermerPanneau();
+  };
+}
+
+// ---------- 8. Clients ----------
+VUES.clients = async (main) => {
+  let rows = await q(sb.from('profiles').select('id, full_name, phone, created_at, orders(count)').eq('role', 'client').order('created_at', { ascending: false }).limit(500));
+  const c = etat.cliCherche.trim().toLowerCase();
+  if (c) rows = rows.filter((x) => [x.full_name, x.phone].join(' ').toLowerCase().includes(c));
+  window._cli = rows;
+  main.innerHTML = `
+    <div class="titre"><h1>Clients</h1><span class="sous">${rows.length}</span></div>
+    <div class="filtres"><input placeholder="Chercher : nom ou numéro" value="${esc(etat.cliCherche)}" oninput="etat.cliCherche=this.value;clearTimeout(window._t);window._t=setTimeout(afficher,350)"></div>
+    <div class="table"><table>
+      <thead><tr><th>Nom</th><th>Numéro</th><th>Inscrit le</th><th>Commandes</th></tr></thead>
+      <tbody>${rows.map((x, i) => `<tr class="clic" onclick="detailClient(${i})"><td><b>${esc(x.full_name || '—')}</b></td><td>${esc(x.phone || '—')}</td><td>${jour(x.created_at)}</td><td>${nb(x.orders?.[0]?.count)}</td></tr>`).join('') || '<tr><td colspan="4" class="vide">Aucun client</td></tr>'}</tbody>
+    </table></div>`;
+};
+async function detailClient(i) {
+  const x = window._cli[i];
+  const cmds = await q(sb.from('orders').select(CMD_COLS).eq('client_id', x.id).order('created_at', { ascending: false }).limit(50));
+  window._cmds = cmds;
+  const livrees = cmds.filter((o) => o.status === 'delivered');
+  panneau(`
+    <h2>${esc(x.full_name || 'Client')}</h2>
+    <div class="sous">${tel(x.phone)} · inscrit le ${jour(x.created_at)}</div>
+    <div class="ligne"><span>Commandes</span><span>${cmds.length}</span></div>
+    <div class="ligne"><span>Livrées</span><span>${livrees.length} · ${fcfa(livrees.reduce((s, o) => s + o.total, 0))}</span></div>
+    <div class="actions"><button class="btn sec" onclick="motDePasse('${x.id}', '${esc(String(x.full_name || 'ce client').replace(/['"\\]/g, ''))}')">Mot de passe provisoire</button></div>
+    <h3>Ses commandes</h3>
+    ${cmds.map((o, j) => `<div class="ligne" style="cursor:pointer" onclick="detailCommande(${j})"><span>${dt(o.created_at)} · ${esc(o.bottle)} × ${o.quantity} · ${esc(o.depots?.name || '')}</span><span>${statut(o.status)}</span></div>`).join('') || '<p class="sous">Aucune commande.</p>'}`);
+}
+
+// ---------- 9. Paramètres ----------
+const PARAMS = [
+  ['Prix officiels des bouteilles', [['price_b6', 'Prix B6', 'F'], ['price_b12', 'Prix B12', 'F'], ['price_b28', 'Prix B28', 'F']]],
+  ['Livraison et commission', [['delivery_fee', 'Frais de livraison', 'F'], ['delivery_fee_near', 'Frais de livraison proche', 'F'], ['near_radius_m', 'Distance « proche »', 'm'],
+    ['commission_livraison', 'Commission YaGaz par livraison', 'F'], ['commission_retrait', 'Commission YaGaz par retrait', 'F'], ['max_quantity', 'Bouteilles max par commande', '']]],
+  ['Zones de recherche', [['first_radius_m', 'Première zone', 'm'], ['radius_step_m', 'Agrandissement à chaque zone', 'm'], ['max_radius_m', 'Rayon maximum (avant toute la commune)', 'm'],
+    ['wave_seconds', 'Attente si une boutique est alertée', 's'], ['empty_wave_seconds', 'Attente si aucune nouvelle boutique', 's'], ['last_wave_seconds', 'Attente de la dernière zone (commune)', 's']]],
+];
+VUES.parametres = async (main) => {
+  const c = (await q(sb.from('config').select().limit(1)))[0];
+  window._cfg = c;
+  main.innerHTML = `
+    <div class="titre"><h1>Paramètres</h1></div>
+    <div class="carte" style="margin-bottom:14px">Ces réglages s'appliquent tout de suite aux nouvelles commandes, sans nouvelle version des applis. Les commandes déjà passées gardent leur prix.</div>
+    ${PARAMS.map(([titre, champs]) => `<fieldset><legend>${titre}</legend><div class="form-grille">${champs.map(([k, l, u]) =>
+      `<div><label for="p_${k}">${l}${u ? ' (' + u + ')' : ''}</label><input id="p_${k}" type="number" min="0" step="1" value="${esc(c[k])}"></div>`).join('')}</div></fieldset>`).join('')}
+    <p class="sous">Zones actuelles : ${(() => { const z = []; for (let r = c.first_radius_m; r <= c.max_radius_m; r += c.radius_step_m) z.push((r / 1000).toLocaleString('fr-FR') + ' km'); return z.join(' → ') + ' → toute la commune'; })()}</p>
+    <button class="btn" id="cfgSave">Enregistrer les paramètres</button>`;
+  $('cfgSave').onclick = async () => {
+    const changes = {};
+    PARAMS.flatMap(([, ch]) => ch).forEach(([k]) => {
+      const v = parseInt($('p_' + k).value, 10);
+      if (!Number.isNaN(v) && v !== c[k]) changes[k] = v;
+    });
+    if (!Object.keys(changes).length) return toast('Rien n\'a changé');
+    if (!confirm('Appliquer ces changements à toutes les nouvelles commandes ?\n\n' + Object.entries(changes).map(([k, v]) => `${k} : ${c[k]} → ${v}`).join('\n'))) return;
+    await act(() => rpc('admin_update_config', { p_values: changes }), 'Paramètres enregistrés');
+  };
+};
+
+// =====================================================================
+// Connexion
+// =====================================================================
+$('loginForm').onsubmit = async (e) => {
+  e.preventDefault();
+  $('lErr').textContent = '';
+  const phone = normalizePhone($('lPhone').value);
+  if (!phone) { $('lErr').textContent = 'Numéro invalide (10 chiffres).'; return; }
+  $('lBtn').disabled = true;
+  try {
+    const pass = $('lPass').value;
+    let { error } = await sb.auth.signInWithPassword({ email: `${phone}@tel.yagaz.app`, password: pass });
+    if (error && /invalid/i.test(error.message)) {
+      const alt = pass.includes("'") ? pass.replaceAll("'", '’') : pass.replace(/[’‘ʼ`]/g, "'");
+      if (alt !== pass) ({ error } = await sb.auth.signInWithPassword({ email: `${phone}@tel.yagaz.app`, password: alt }));
+    }
+    if (error) throw error;
+    await demarrer();
+  } catch (err) { $('lErr').textContent = msgErreur(err); }
+  finally { $('lBtn').disabled = false; }
+};
+async function deconnexion() { await sb.auth.signOut(); location.hash = ''; location.reload(); }
+
+let canal = null;
+async function demarrer() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) { $('login').classList.remove('hidden'); $('app').classList.add('hidden'); return; }
+  const { data: p } = await sb.from('profiles').select('id, full_name, phone, role').eq('id', session.user.id).single();
+  if (!p || p.role !== 'admin') {
+    await sb.auth.signOut();
+    $('login').classList.remove('hidden'); $('app').classList.add('hidden');
+    $('lErr').textContent = 'Ce compte n\'est pas un compte admin YaGaz.';
+    return;
+  }
+  moi = p;
+  $('login').classList.add('hidden'); $('app').classList.remove('hidden');
+  await afficher();
+  // temps réel : nouvelles commandes, changements d'état
+  if (!canal) {
+    canal = sb.channel('admin-orders').on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => {
+      clearTimeout(window._rt);
+      window._rt = setTimeout(() => { if (!$('panneau') && ['tableau', 'commandes'].includes(onglet)) afficher(); else rafraichirCompteurs(); }, 1500);
+    }).subscribe();
+  }
+}
+demarrer();
+</script>
+</body>
+</html>
