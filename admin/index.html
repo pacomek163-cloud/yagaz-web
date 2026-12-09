@@ -198,6 +198,8 @@ const ERREURS = {
   numero_deja_inscrit: 'Ce numéro a déjà un compte.',
   numero_invalide: 'Numéro invalide (10 chiffres).',
   nom_requis: 'Indiquez le nom du collaborateur.',
+  trop_de_messages: 'Trop de messages envoyés cette heure-ci. Réessayez plus tard.',
+  message_vide: 'Écrivez un titre et un message.',
 };
 function msgErreur(e) {
   const m = e?.message || String(e);
@@ -277,6 +279,7 @@ const ICONES = {
   paiements: '<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 9.5h19M6 15h4"/>',
   clients: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.3-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.8a3.3 3.3 0 0 1 0 6.4M18.5 14.8c1.6.8 2.6 2.5 3 5.2"/>',
   parametres: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+  communication: '<path d="M3 10v4a1 1 0 0 0 1 1h3l6 4V5L7 9H4a1 1 0 0 0-1 1z"/><path d="M17 9a4 4 0 0 1 0 6M19.5 6.5a8 8 0 0 1 0 11"/>',
   equipe: '<path d="M12 3l8 3v6c0 4.8-3.4 7.9-8 9-4.6-1.1-8-4.2-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
   sortie: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 8l-4 4 4 4M6 12h10"/>',
 };
@@ -293,6 +296,7 @@ const ONGLETS = [
   ['paiements', 'Moyens de paiement', 'paiements'],
   ['clients', 'Clients', 'clients'],
   ['parametres', 'Paramètres', 'parametres'],
+  ['communication', 'Communication', 'communication'],
   ['equipe', 'Équipe', 'equipe'],
 ];
 const DROITS = [
@@ -304,6 +308,7 @@ const DROITS = [
   ['paiements', 'Moyens de paiement', 'numéros, QR codes, liens'],
   ['clients', 'Clients', 'voir les clients, mot de passe provisoire'],
   ['parametres', 'Paramètres', 'prix, frais, commission, zones'],
+  ['communication', 'Communication', 'messages aux clients et revendeurs, bannières promo'],
   ['equipe', 'Équipe', 'ajouter des collaborateurs et régler leurs accès (responsable)'],
 ];
 let mesDroits = [];
@@ -800,7 +805,132 @@ VUES.parametres = async (main) => {
   };
 };
 
-// ---------- 10. Équipe ----------
+// ---------- 10. Communication ----------
+const COMMUNES = ['Abobo', 'Adjamé', 'Anyama', 'Attécoubé', 'Bingerville', 'Cocody', 'Grand-Bassam', 'Koumassi', 'Marcory', 'Plateau', 'Port-Bouët', 'Songon', 'Treichville', 'Yopougon'];
+const PUBLICS = { clients: 'Clients', revendeurs: 'Revendeurs', tous: 'Clients et revendeurs' };
+VUES.communication = async (main) => {
+  const [hist, bans] = await Promise.all([
+    q(sb.from('broadcasts').select('id, title, body, audience, commune, recipients, created_at').order('created_at', { ascending: false }).limit(30)),
+    q(sb.from('banners').select().order('position').order('id', { ascending: false })),
+  ]);
+  window._bans = bans;
+  const now = Date.now();
+  const etatBan = (b) => !b.active ? '<span class="st gris">Désactivée</span>'
+    : b.ends_at && new Date(b.ends_at) <= now ? '<span class="st gris">Terminée</span>'
+    : b.starts_at && new Date(b.starts_at) > now ? '<span class="st encours">Programmée</span>' : '<span class="st ok">En ligne</span>';
+  main.innerHTML = `
+    <div class="titre"><h1>Communication</h1></div>
+    <div class="deux">
+      <div class="carte">
+        <h3>Envoyer un message</h3>
+        <p class="sous">Il arrive en notification sur les téléphones Android et dans « Messages » (icône enveloppe) des applis, y compris sur iPhone.</p>
+        <div class="form-grille">
+          <div><label for="msgPublic">Destinataires</label><select id="msgPublic">${Object.entries(PUBLICS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
+          <div><label for="msgCommune">Commune</label><select id="msgCommune"><option value="">Toutes les communes</option>${COMMUNES.map((c) => `<option>${c}</option>`).join('')}</select></div>
+        </div>
+        <label for="msgTitre">Titre (80 caractères max)</label><input id="msgTitre" maxlength="80" placeholder="Ex. Livraison offerte ce week-end">
+        <label for="msgTexte">Message (600 caractères max)</label><textarea id="msgTexte" rows="4" maxlength="600" placeholder="Ex. Commandez votre B12 samedi ou dimanche : la livraison est offerte à Koumassi."></textarea>
+        <div class="actions"><button class="btn sec" id="msgCompter">Combien de personnes ?</button><button class="btn" id="msgEnvoyer">Envoyer</button><span id="msgNb" class="sous" style="align-self:center"></span></div>
+        <h3 style="margin-top:14px">Derniers messages</h3>
+        ${hist.map((h) => `<div class="ligne"><span><b>${esc(h.title)}</b><span class="sous" style="display:block">${esc(h.body)}</span></span><span class="sous" style="text-align:right;white-space:nowrap">${dt(h.created_at)}<br>${esc(PUBLICS[h.audience])}${h.commune ? ' · ' + esc(h.commune) : ''}<br>${nb(h.recipients)} pers.</span></div>`).join('') || '<p class="sous">Aucun message envoyé.</p>'}
+      </div>
+      <div>
+        <div class="titre" style="margin-bottom:10px"><h3>Bannières promo</h3><span class="esp"></span><button class="btn" onclick="editerBanniere(-1)">Nouvelle bannière</button></div>
+        <p class="sous" style="margin-top:0">Affichées en haut de l'écran « Commander » (clients) ou de l'onglet boutique (revendeurs). Elles défilent toutes seules s'il y en a plusieurs.</p>
+        ${bans.map((b, i) => `<div class="carte" style="margin-bottom:10px">
+          ${apercuBanniere(b)}
+          <div class="titre" style="margin:10px 0 0">${etatBan(b)}<span class="sous">${esc(PUBLICS[b.audience])}${b.ends_at ? ' · jusqu\'au ' + dt(b.ends_at) : ''}</span><span class="esp"></span><button class="btn sec petit" onclick="editerBanniere(${i})">Modifier</button></div>
+        </div>`).join('') || '<div class="carte vide">Aucune bannière.</div>'}
+      </div>
+    </div>`;
+  const lire = () => ({ p_audience: $('msgPublic').value, p_commune: $('msgCommune').value || null });
+  $('msgCompter').onclick = async () => {
+    try { $('msgNb').textContent = `${nb(await rpc('admin_broadcast_count', lire()))} personne(s)`; }
+    catch (e) { toast(msgErreur(e), true); }
+  };
+  $('msgEnvoyer').onclick = async () => {
+    const titre = $('msgTitre').value.trim(), texte = $('msgTexte').value.trim();
+    if (titre.length < 2 || texte.length < 2) return toast('Écrivez un titre et un message.', true);
+    let n = '?';
+    try { n = await rpc('admin_broadcast_count', lire()); } catch (_) {}
+    if (!confirm(`Envoyer « ${titre} » à ${n} personne(s) ? Un message envoyé ne peut pas être retiré.`)) return;
+    await act(async () => { const r = await rpc('admin_send_broadcast', { p_title: titre, p_body: texte, ...lire() }); toast(`Message envoyé à ${nb(r)} personne(s)`); }, null);
+  };
+};
+function apercuBanniere(b, imgUrl) {
+  const url = imgUrl || (b.image_path ? sb.storage.from('bannieres').getPublicUrl(b.image_path).data.publicUrl : null);
+  return `<div style="position:relative;height:150px;border-radius:16px;overflow:hidden;background:${esc(b.color || '#C2410C')};color:#fff">
+    ${url ? `<img src="${esc(url)}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"><div style="position:absolute;inset:0;background:linear-gradient(45deg,rgba(0,0,0,.8),rgba(0,0,0,0))"></div>` : ''}
+    <div style="position:absolute;left:16px;right:16px;bottom:14px">
+      <div style="font-size:20px;font-weight:800;line-height:1.15">${esc(b.title || 'Titre de la bannière')}</div>
+      ${b.body ? `<div style="font-size:14px">${esc(b.body)}</div>` : ''}
+      ${b.link_url ? `<span style="display:inline-block;margin-top:6px;background:#fff;color:var(--nuit);border-radius:99px;padding:4px 12px;font-weight:700;font-size:13px">${esc(b.cta_label || 'En savoir plus')}</span>` : ''}
+    </div></div>`;
+}
+const versLocal = (iso) => { if (!iso) return ''; const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+function editerBanniere(i) {
+  const b = i >= 0 ? { ...window._bans[i] } : { title: '', body: '', audience: 'clients', color: '#C2410C', link_url: '', cta_label: '', active: true, starts_at: null, ends_at: null, image_path: null };
+  let fichier = null, apercuUrl = null;
+  const p = panneau(`
+    <h2>${i >= 0 ? 'Modifier la bannière' : 'Nouvelle bannière'}</h2>
+    <div id="banApercu" style="margin:12px 0"></div>
+    <label>Titre (60 caractères max)</label><input id="banTitre" maxlength="60" value="${esc(b.title)}">
+    <label>Texte (160 caractères max, facultatif)</label><input id="banTexte" maxlength="160" value="${esc(b.body || '')}">
+    <div class="form-grille">
+      <div><label>Public</label><select id="banPublic">${Object.entries(PUBLICS).map(([k, l]) => `<option value="${k}" ${b.audience === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div><label>Couleur de fond (sans image)</label><input id="banCouleur" type="color" value="${esc(b.color)}" style="height:42px;padding:4px"></div>
+    </div>
+    <label>Image (format large, environ 1200 × 500)</label><input id="banImage" type="file" accept="image/png,image/jpeg,image/webp">
+    ${b.image_path ? '<label><input id="banSansImage" type="checkbox" style="width:auto"> Retirer l\'image</label>' : ''}
+    <label>Lien quand on touche la bannière (facultatif)</label><input id="banLien" placeholder="https://…" value="${esc(b.link_url || '')}">
+    <label>Texte du bouton (facultatif)</label><input id="banBouton" maxlength="24" placeholder="En savoir plus" value="${esc(b.cta_label || '')}">
+    <div class="form-grille">
+      <div><label>Début (facultatif)</label><input id="banDebut" type="datetime-local" value="${versLocal(b.starts_at)}"></div>
+      <div><label>Fin (facultatif)</label><input id="banFin" type="datetime-local" value="${versLocal(b.ends_at)}"></div>
+    </div>
+    <label><input id="banActive" type="checkbox" style="width:auto" ${b.active ? 'checked' : ''}> Active</label>
+    <div class="actions"><button class="btn" id="banSave">Enregistrer</button>${i >= 0 ? '<button class="btn rouge" id="banDel">Supprimer</button>' : ''}</div>`);
+  const maj = () => {
+    const sans = $('banSansImage')?.checked;
+    $('banApercu').innerHTML = apercuBanniere({ ...b, title: $('banTitre').value, body: $('banTexte').value, color: $('banCouleur').value,
+      link_url: $('banLien').value, cta_label: $('banBouton').value, image_path: sans ? null : b.image_path }, sans ? null : apercuUrl);
+  };
+  ['banTitre', 'banTexte', 'banCouleur', 'banLien', 'banBouton'].forEach((id) => $(id).addEventListener('input', maj));
+  $('banSansImage')?.addEventListener('change', maj);
+  $('banImage').addEventListener('change', (e) => { fichier = e.target.files[0] || null; apercuUrl = fichier ? URL.createObjectURL(fichier) : null; maj(); });
+  maj();
+  p.querySelector('#banSave').onclick = async () => {
+    const titre = $('banTitre').value.trim(), lien = $('banLien').value.trim();
+    if (titre.length < 2) return toast('Indiquez un titre.', true);
+    if (lien && !/^https?:\/\//i.test(lien)) return toast('Le lien doit commencer par https://', true);
+    $('banSave').disabled = true;
+    try {
+      let path = $('banSansImage')?.checked ? null : b.image_path;
+      if (fichier) {
+        if (fichier.size > 5 * 1024 * 1024) throw new Error('Image trop lourde (5 Mo maximum)');
+        const ext = fichier.type === 'image/jpeg' ? 'jpg' : fichier.type === 'image/webp' ? 'webp' : 'png';
+        path = `banniere_${Date.now()}.${ext}`;
+        const { error } = await sb.storage.from('bannieres').upload(path, fichier, { contentType: fichier.type });
+        if (error) throw error;
+      }
+      const debut = $('banDebut').value, fin = $('banFin').value;
+      const values = { title: titre, body: $('banTexte').value.trim() || null, audience: $('banPublic').value, color: $('banCouleur').value,
+        image_path: path, link_url: lien || null, cta_label: $('banBouton').value.trim() || null, active: $('banActive').checked,
+        starts_at: debut ? new Date(debut).toISOString() : null, ends_at: fin ? new Date(fin).toISOString() : null, updated_at: new Date().toISOString() };
+      if (i >= 0) await q(sb.from('banners').update(values).eq('id', b.id));
+      else await q(sb.from('banners').insert(values));
+      toast('Bannière enregistrée'); fermerPanneau(); afficher();
+    } catch (e) { toast(msgErreur(e), true); $('banSave').disabled = false; }
+  };
+  const del = p.querySelector('#banDel');
+  if (del) del.onclick = async () => {
+    if (!confirm('Supprimer cette bannière ?')) return;
+    await act(() => q(sb.from('banners').delete().eq('id', b.id)), 'Bannière supprimée');
+    fermerPanneau();
+  };
+}
+
+// ---------- 11. Équipe ----------
 VUES.equipe = async (main) => {
   const [membres, droits] = await Promise.all([
     q(sb.from('profiles').select('id, full_name, phone, created_at').eq('role', 'admin').order('created_at')),
