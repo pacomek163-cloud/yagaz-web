@@ -183,6 +183,9 @@ function toast(msg, err = false) {
 }
 
 const ERREURS = {
+  ancien_mot_de_passe_incorrect: 'Le mot de passe actuel est incorrect.',
+  meme_mot_de_passe: 'Choisissez un mot de passe différent de l\'actuel.',
+  compte_supprime: 'Ce compte a été supprimé par son propriétaire.',
   admin_requis: 'Action réservée aux comptes admin.',
   dossier_incomplet: 'Dossier incomplet : CNI recto/verso, selfie et photo de la boutique sont obligatoires.',
   motif_requis: 'Indiquez un motif.',
@@ -281,6 +284,7 @@ const ICONES = {
   parametres: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
   communication: '<path d="M3 10v4a1 1 0 0 0 1 1h3l6 4V5L7 9H4a1 1 0 0 0-1 1z"/><path d="M17 9a4 4 0 0 1 0 6M19.5 6.5a8 8 0 0 1 0 11"/>',
   equipe: '<path d="M12 3l8 3v6c0 4.8-3.4 7.9-8 9-4.6-1.1-8-4.2-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+  cadenas: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   sortie: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 8l-4 4 4 4M6 12h10"/>',
 };
 const icone = (k) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONES[k] || ''}</svg>`;
@@ -315,10 +319,10 @@ let mesDroits = [];
 const peut = (d) => !d || mesDroits.includes(d);
 
 function menu() {
-  const badges = { validations: compteurs.pending, signalements: compteurs.open_reports, finances: compteurs.pending_recharges, commandes: compteurs.searching_now };
+  const badges = { clients: compteurs.pwd_resets, validations: compteurs.pending, signalements: compteurs.open_reports, finances: compteurs.pending_recharges, commandes: compteurs.searching_now };
   $('nav').innerHTML = `<div class="logo">Ya<span style="color:var(--flamme)">Gaz</span> Admin</div>` +
     ONGLETS.filter(([, , d]) => peut(d)).map(([id, nom]) => `<button class="${id === onglet ? 'on' : ''}" onclick="aller('${id}')">${icone(id)}${nom}${badges[id] ? `<span class="badge">${badges[id]}</span>` : ''}</button>`).join('') +
-    `<div class="me">Connecté : ${esc(moi?.full_name || '')}<br>${esc(moi?.phone || '')}<br><br><button class="btn sec petit" onclick="deconnexion()">Se déconnecter</button></div>` +
+    `<div class="me">Connecté : ${esc(moi?.full_name || '')}<br>${esc(moi?.phone || '')}<br><br><button class="btn sec petit" onclick="changerMonMdp()">Mon mot de passe</button> <button class="btn sec petit" onclick="deconnexion()">Se déconnecter</button></div>` +
     `<button class="mobile-only" onclick="deconnexion()">${icone('sortie')}Déconnexion</button>`;
 }
 function aller(id) { onglet = id; location.hash = id; fermerPanneau(); afficher(); }
@@ -342,6 +346,10 @@ async function rafraichirCompteurs() {
   try {
     const d = await rpc('admin_dashboard');
     compteurs = { pending: d.depots.pending, open_reports: d.open_reports, pending_recharges: d.pending_recharges, searching_now: d.searching_now };
+    if (peut('clients')) {
+      const { count } = await sb.from('password_reset_requests').select('id', { count: 'exact', head: true }).eq('status', 'ouverte');
+      compteurs.pwd_resets = count || 0;
+    }
     menu();
   } catch (_) {}
 }
@@ -576,7 +584,7 @@ async function ajusterSolde(id) {
   fermerPanneau();
 }
 async function motDePasse(userId, nom) {
-  const mdp = prompt(`Nouveau mot de passe provisoire pour ${nom} (6 caractères minimum).\nCommuniquez-le par téléphone, jamais par écrit public :`);
+  const mdp = prompt(`Nouveau mot de passe provisoire pour ${nom} (6 caractères minimum).\nDonnez-le par téléphone, à l'oral. La personne devra choisir son propre mot de passe à sa prochaine connexion :`);
   if (!mdp) return;
   await act(() => rpc('admin_set_password', { p_user: userId, p_password: mdp }), 'Mot de passe changé');
 }
@@ -793,8 +801,19 @@ VUES.clients = async (main) => {
   const c = etat.cliCherche.trim().toLowerCase();
   if (c) rows = rows.filter((x) => [x.full_name, x.phone].join(' ').toLowerCase().includes(c));
   window._cli = rows;
+  const dem = await q(sb.from('password_reset_requests').select('id, user_id, phone, created_at, profiles!password_reset_requests_user_id_fkey(full_name, role)').eq('status', 'ouverte').order('created_at', { ascending: true }));
+  window._dem = dem;
   main.innerHTML = `
     <div class="titre"><h1>Clients</h1><span class="sous">${rows.length}</span></div>
+    ${dem.length ? `<div class="carte" style="margin-bottom:14px">
+      <h3 style="margin-top:0">${icone('cadenas')} Mot de passe oublié : ${dem.length} demande(s)</h3>
+      <p class="sous" style="margin-top:0">Appelez la personne <b>sur ce numéro</b> pour vérifier que c'est bien elle, puis donnez-lui un mot de passe provisoire à l'oral.</p>
+      ${dem.map((r, i) => {
+        const pr = r.profiles || r['profiles!password_reset_requests_user_id_fkey'] || {};
+        return `<div class="ligne"><span><b>${esc(pr.full_name || '—')}</b> · ${pr.role === 'revendeur' ? 'revendeur' : 'client'} · ${tel(r.phone)} · ${dt(r.created_at)}</span>
+          <span><button class="btn petit" onclick="donnerProvisoire(${i})">Mot de passe provisoire</button> <button class="btn sec petit" onclick="fermerDemande(${r.id})">Fermer</button></span></div>`;
+      }).join('')}
+    </div>` : ''}
     <div class="filtres"><input placeholder="Chercher : nom ou numéro" value="${esc(etat.cliCherche)}" oninput="etat.cliCherche=this.value;clearTimeout(window._t);window._t=setTimeout(afficher,350)"></div>
     <div class="table"><table>
       <thead><tr><th>Nom</th><th>Numéro</th><th>Inscrit le</th><th>Commandes</th></tr></thead>
@@ -814,6 +833,16 @@ async function detailClient(i) {
     <div class="actions"><button class="btn sec" onclick="motDePasse('${x.id}', '${esc(String(x.full_name || 'ce client').replace(/['"\\]/g, ''))}')">Mot de passe provisoire</button></div>
     <h3>Ses commandes</h3>
     ${cmds.map((o, j) => `<div class="ligne" style="cursor:pointer" onclick="detailCommande(${j})"><span>${dt(o.created_at)} · ${esc(o.bottle)} × ${o.quantity} · ${esc(o.depots?.name || '')}</span><span>${statut(o.status)}</span></div>`).join('') || '<p class="sous">Aucune commande.</p>'}`);
+}
+
+function donnerProvisoire(i) {
+  const r = window._dem[i];
+  const pr = r.profiles || r['profiles!password_reset_requests_user_id_fkey'] || {};
+  motDePasse(r.user_id, String(pr.full_name || r.phone).replace(/['"\\]/g, ''));
+}
+async function fermerDemande(id) {
+  if (!confirm('Fermer cette demande sans donner de mot de passe ?')) return;
+  await act(() => rpc('admin_close_password_reset', { p_id: id }), 'Demande fermée');
 }
 
 // ---------- 9. Paramètres ----------
@@ -1074,17 +1103,54 @@ $('loginForm').onsubmit = async (e) => {
       if (alt !== pass) ({ error } = await sb.auth.signInWithPassword({ email: `${phone}@tel.yagaz.app`, password: alt }));
     }
     if (error) throw error;
+    window._mdpTape = pass;
     await demarrer();
   } catch (err) { $('lErr').textContent = msgErreur(err); }
   finally { $('lBtn').disabled = false; }
 };
+// ---------- Mot de passe ----------
+function changerMonMdp() { formMdp(false); }
+function formMdp(force) {
+  const connu = force && window._mdpTape;
+  const html = `
+    <h2>${force ? 'Choisissez votre mot de passe' : 'Mon mot de passe'}</h2>
+    <p class="sous">${force ? 'Vous vous êtes connecté avec un mot de passe provisoire. Choisissez maintenant le vôtre : vous seul le connaîtrez.' : 'Ne le communiquez à personne.'}</p>
+    ${connu ? '' : `<label for="mOld">${force ? 'Mot de passe provisoire' : 'Mot de passe actuel'}</label><input id="mOld" type="password" autocomplete="current-password">`}
+    <label for="mNew">Nouveau mot de passe (6 caractères minimum)</label><input id="mNew" type="password" autocomplete="new-password">
+    <label for="mNew2">Répétez le nouveau mot de passe</label><input id="mNew2" type="password" autocomplete="new-password">
+    <div class="actions"><button class="btn" id="mSave">Enregistrer</button>${force ? ' <button class="btn sec" onclick="deconnexion()">Se déconnecter</button>' : ''}</div>`;
+  if (force) {
+    $('nav').innerHTML = `<div class="logo">Ya<span style="color:var(--flamme)">Gaz</span> Admin</div>`;
+    $('main').innerHTML = `<div class="carte" style="max-width:460px">${html}</div>`;
+  } else {
+    panneau(html);
+  }
+  $('mSave').onclick = async () => {
+    const old = connu ? window._mdpTape : $('mOld').value;
+    const n1 = $('mNew').value, n2 = $('mNew2').value;
+    if (!old) return toast('Entrez le mot de passe actuel', true);
+    if (n1.length < 6) return toast('6 caractères minimum', true);
+    if (n1 !== n2) return toast('Les deux mots de passe ne sont pas identiques', true);
+    try {
+      try { await rpc('change_my_password', { p_old: old, p_new: n1 }); }
+      catch (e) {
+        const alt = old.includes("'") ? old.replaceAll("'", '’') : old.replace(/[’‘ʼ`]/g, "'");
+        if (alt === old || !/ancien_mot_de_passe_incorrect/.test(msgErreur(e) + (e.message || ''))) throw e;
+        await rpc('change_my_password', { p_old: alt, p_new: n1 });
+      }
+      window._mdpTape = null;
+      toast('Mot de passe changé');
+      if (force) { moi.must_change_password = false; await afficher(); } else fermerPanneau();
+    } catch (e) { toast(msgErreur(e), true); }
+  };
+}
 async function deconnexion() { await sb.auth.signOut(); location.hash = ''; location.reload(); }
 
 let canal = null;
 async function demarrer() {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) { $('login').classList.remove('hidden'); $('app').classList.add('hidden'); return; }
-  const { data: p } = await sb.from('profiles').select('id, full_name, phone, role').eq('id', session.user.id).single();
+  const { data: p } = await sb.from('profiles').select('id, full_name, phone, role, must_change_password').eq('id', session.user.id).single();
   if (!p || p.role !== 'admin') {
     await sb.auth.signOut();
     $('login').classList.remove('hidden'); $('app').classList.add('hidden');
@@ -1095,6 +1161,7 @@ async function demarrer() {
   const { data: sp } = await sb.from('staff_permissions').select('permissions').eq('user_id', p.id).maybeSingle();
   mesDroits = sp?.permissions || [];
   $('login').classList.add('hidden'); $('app').classList.remove('hidden');
+  if (p.must_change_password) return formMdp(true);
   await afficher();
   // temps réel : nouvelles commandes, changements d'état
   if (!canal) {
